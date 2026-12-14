@@ -1,4 +1,4 @@
-# Fresh deployments are triggered by a new commit, not rerunning an old Pages artifact.
+# Each attempt publishes its own artifact, so retries cannot select a stale package.
 name: Publish Blender Extension Repository
 on:
   push:
@@ -69,6 +69,11 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
+      - name: Allow artifact metadata to propagate
+        run: sleep 12
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
