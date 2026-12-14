@@ -100,9 +100,20 @@ def check_slabs():
 
 root_walls = ring('Outer',[(0,0),(6,0),(6,4),(0,4)])
 if case=='nested-first':
-    ring('Nested',[(1,1),(2.5,1),(2.5,2.5),(1,2.5)])
+    nested=ring('Nested',[(1,1),(2.5,1),(2.5,2.5),(1,2.5)])
 assert bpy.ops.home_builder_walls.add_floor() == {'FINISHED'}
-assert len(floors()) == (2 if case=='nested-first' else 1)
+assert len(floors()) == 1
+if case=='nested-first':
+    # Older versions could leave an independent overlapping slab.
+    from mathutils import Matrix
+    from importlib import import_module
+    wall_ops=import_module(pkg+'.operators.walls')
+    hosts=[(w.obj,False) for w in nested]
+    axis=outline._new_outline(hosts,Matrix.Identity(4),0.)
+    points=[Vector((*v,0.)) for v in axis]
+    other=wall_ops.home_builder_walls_OT_add_floor.create_floor_mesh(None,'Legacy nested floor',points+[points[0]])
+    other['IS_FLOOR_BP']=True
+    outline._store(other,hosts,axis)
 root=max(floors(),key=lambda f: abs(regions.area_at_origin(footprint(f)[0])))
 source_mat=bpy.data.materials.new('Existing floor finish')
 root.data.materials.append(source_mat)
