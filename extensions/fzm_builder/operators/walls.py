@@ -11,7 +11,7 @@ from gpu_extras.batch import batch_for_shader
 from .. import hb_types, hb_snap, hb_placement, units
 from .floor_divider import FZM_OT_floor_divider
 from .divide_wall import FZM_OT_divide_wall
-from .floor_outline import FZM_OT_update_floor_outline, remember_created_floor
+from .floor_outline import FZM_OT_update_floor_outline
 from .floor_finish import FZM_OT_floor_finish
 from .floor_tiles import FZM_OT_floor_tile_layout
 from . import room_lights
@@ -2135,76 +2135,41 @@ class home_builder_walls_OT_add_floor(bpy.types.Operator):
         return obj      
 
     def execute(self, context):
-        chains = find_wall_chains()
-        
-        if not chains:
-            self.report({'WARNING'}, "No connected walls found")
-            return {'CANCELLED'}
-        
-        # Separate closed loops from open chains
-        closed_chains = []
-        open_chains = []
-        for chain in chains:
-            points = get_room_boundary_points(chain)
-            if len(points) >= 3 and is_closed_loop(points):
-                closed_chains.append((chain, points))
-            else:
-                open_chains.append(chain)
-        
-        floors_created = 0
-        
-        if closed_chains:
-            # Closed loops exist — use only those (open chains are interior walls)
-            for chain, points in closed_chains:
-                name = "Floor" if floors_created == 0 else f"Floor.{floors_created:03d}"
-                floor_obj = self.create_floor_mesh(name, points)
-                floor_obj['IS_FLOOR_BP'] = True
-                remember_created_floor(floor_obj, chain)
-                floors_created += 1
-        else:
-            # No closed loops — create bounding box floors from open chains
-            for chain in open_chains:
-                all_points = []
-                for wall in chain:
-                    start, end = get_wall_endpoints(wall)
-                    all_points.append(Vector((start.x, start.y, 0)))
-                    all_points.append(Vector((end.x, end.y, 0)))
-                
-                if len(all_points) < 2:
-                    continue
-                
-                min_x = min(p.x for p in all_points)
-                max_x = max(p.x for p in all_points)
-                min_y = min(p.y for p in all_points)
-                max_y = max(p.y for p in all_points)
-                
-                # Ensure valid rectangle (not a line)
-                if abs(max_x - min_x) < 0.01:
-                    max_x = min_x + 3.0
-                if abs(max_y - min_y) < 0.01:
-                    max_y = min_y + 3.0
-                
-                points = [
-                    Vector((min_x, min_y, 0)),
-                    Vector((max_x, min_y, 0)),
-                    Vector((max_x, max_y, 0)),
-                    Vector((min_x, max_y, 0)),
-                    Vector((min_x, min_y, 0)),
-                ]
-                
-                name = "Floor" if floors_created == 0 else f"Floor.{floors_created:03d}"
-                floor_obj = self.create_floor_mesh(name, points)
-                floor_obj['IS_FLOOR_BP'] = True
-                remember_created_floor(floor_obj, chain, bounds=True)
-                floors_created += 1
-        
-        if floors_created > 0:
-            self.report({'INFO'}, f"Created {floors_created} floor(s)")
-            return {'FINISHED'}
-        else:
-            self.report({'WARNING'}, "Could not create floor - insufficient wall data")
+        from mathutils import Matrix
+        from . import ceiling_rooms, floor_outline, floor_regions
+
+        context.view_layer.update()
+        selected = [obj for obj in context.selected_objects if obj.get('IS_WALL_BP')]
+        source = selected or [obj for obj in context.view_layer.objects
+                              if obj.visible_get(view_layer=context.view_layer)]
+        walls = [edge for obj in source if (edge := floor_outline.wall_edge(obj))]
+        world = Matrix.Identity(4)
+        try:
+            plans = []
+            for _, hosts, axis, level in ceiling_rooms._envelopes(context, walls):
+                ring = floor_outline._physical_ring(hosts, axis, world, level, context.scene)
+                if any(abs(level - other_level) <= floor_outline.LEVEL_EPS
+                       and floor_regions._positive_overlap([ring], [other])
+                       for _, other, other_level in plans):
+                    raise ValueError("The proposed floors overlap. No floors were created.")
+                floor_regions._assert_other_slabs_clear(context, set(), [[ring]], world, level)
+                plans.append((hosts, ring, level))
+        except ValueError as error:
+            self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
 
+        if not plans:
+            self.report({'WARNING'}, "No closed wall perimeter found. Close the wall ends and try again.")
+            return {'CANCELLED'}
+
+        for hosts, ring, level in plans:
+            points = [Vector((*corner, level)) for corner in ring]
+            points.append(points[0].copy())
+            floor = self.create_floor_mesh("Floor", points)
+            floor['IS_FLOOR_BP'] = True
+            floor_outline._store(floor, hosts, ring)
+        self.report({'INFO'}, f"Created {len(plans)} floor(s)")
+        return {'FINISHED'}
 
 
 class home_builder_walls_OT_add_ceiling(bpy.types.Operator):

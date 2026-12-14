@@ -48,8 +48,14 @@ win.obj.parent=a.obj
 win.obj.location.x=5
 for key,val in [('Dim X',.4),('Dim Y',.18),('Dim Z',.5)]:
     win.set_input(key,val)
-assert bpy.ops.home_builder_walls.add_floor()=={'FINISHED'}
-root,=[f for f in C.scene.objects if f.get('IS_FLOOR_BP')]
+assert bpy.ops.home_builder_walls.add_floor()=={'CANCELLED'}
+assert not [f for f in C.scene.objects if f.get('IS_FLOOR_BP')]
+# Seed an old bounding-box slab without using the new Add Floor command.
+wall_ops=import_module(pkg+'.operators.walls')
+boundary=[Vector((x,y,0)) for x,y in [(0,0),(6,0),(6,4),(0,4),(0,0)]]
+root=wall_ops.home_builder_walls_OT_add_floor.create_floor_mesh(None,'Legacy Floor',boundary)
+root['IS_FLOOR_BP']=True
+outline.remember_created_floor(root,[a.obj,b.obj,c.obj,d.obj],bounds=True)
 assert root[outline.KIND]==outline.BOUNDS
 if 'legacy' in sys.argv:
     for key in (outline.HOSTS,outline.RIM,outline.TRANSFORM):
@@ -85,7 +91,7 @@ assert root[outline.KIND]==outline.LINKED
 
 # Now close an interior wall against the physical inner faces. This produces
 # two slabs without filling the wall footprint, despite the offset exterior cap.
-wall('Interior partition',(2.9,.18),(2.9,3.82))
+interior=wall('Interior partition',(2.9,.18),(2.9,3.82))
 select(root)
 assert bpy.ops.fzm_builder.update_floor_outline()=={'FINISHED'}
 slabs=[f for f in C.scene.objects if f.get('IS_FLOOR_BP')]
@@ -95,4 +101,11 @@ def owns(point):
 assert len(owns((1,2)))==len(owns((4,2)))==1
 assert owns((1,2))!=owns((4,2))
 assert not owns((.05,2)) and not owns((2.80,2))
+for slab in slabs:
+    bpy.data.objects.remove(slab,do_unlink=True)
+bpy.data.objects.remove(interior.obj,do_unlink=True)
+bpy.ops.object.select_all(action='DESELECT')
+assert bpy.ops.home_builder_walls.add_floor()=={'FINISHED'}
+face_join_floor,=[f for f in C.scene.objects if f.get('IS_FLOOR_BP')]
+assert len(face_join_floor[outline.HOSTS])==4
 print('PASS: real miter/cap guides, corner preference, window unchanged, real gap rejected, fallback recovered, floor inside walls, closed rooms split.')
