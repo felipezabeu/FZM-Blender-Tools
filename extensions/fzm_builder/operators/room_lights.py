@@ -19,13 +19,17 @@ SHADOW_FILTER = 'FZM_ROOM_LIGHT_SHADOW_FILTER'
 ORIGINAL_BLOCKERS = 'FZM_ROOM_LIGHT_ORIGINAL_BLOCKERS'
 LIGHT_LUMENS = 'FZM_ROOM_LIGHT_NOMINAL_LUMENS'
 LIGHT_BEAM = 'FZM_ROOM_LIGHT_BEAM'
+CEILING_FILL = 'FZM_ROOM_LIGHT_CEILING_FILL'
+POT_MESH_GAP = .002
+POT_REFIT_LIMIT = .065
+FILL_FRACTION = .05
 TEMPERATURES = [(str(k), f'{k} K', '') for k in (2700, 3000, 3500, 4000, 5000, 6000)]
 BEAM_ITEMS = [
-    ('WIDE', 'Wide', 'Broad room lighting with a soft edge'),
+    ('WIDE', 'Wide', '180° coverage with a soft edge'),
     ('MEDIUM', 'Medium', 'General accent lighting'),
     ('NARROW', 'Narrow', 'Focused accent lighting'),
 ]
-_BEAMS = {'WIDE': (110., .72), 'MEDIUM': (75., .63), 'NARROW': (45., .50)}
+_BEAMS = {'WIDE': (180., .72), 'MEDIUM': (75., .63), 'NARROW': (45., .50)}
 NOMINAL_LUMENS = {POT: 800, SURFACE: 1600}
 SURFACE_DROP = .040
 SURFACE_SIZE = .280
@@ -267,7 +271,7 @@ def ensure_fixture(light, collection, kind=POT):
         part[FIXTURE_MESH] = True
         part[PART_KIND] = kind
         part.parent = light
-        part.location.z = _drop(kind)
+        part.location.z = _drop(kind) - (POT_MESH_GAP if kind == POT else 0.)
         part.color = (.9, .88, .83, 1.)
         _protect_emitter(light, part)
     # Existing trim already follows its parent. Do not reset saved local offsets.
@@ -342,7 +346,7 @@ def _new_data(kind):
     return data
 
 
-def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, beam='WIDE'):
+def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, beam='WIDE', fill=False):
     data = _new_data(kind)
     obj = bpy.data.objects.new(data.name, data)
     col = _collection(scene)
@@ -359,6 +363,8 @@ def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, 
     else:
         obj.location.z -= offset
     _apply_values(obj, temperature, power, radius, lumens=lumens, beam=beam)
+    if kind == POT and fill:
+        _set_ceiling_fill(scene, obj, 'ON')
     return obj
 
 
@@ -403,7 +409,66 @@ def nearby_ceiling(ceilings, world):
     return min(options, key=lambda z: abs(z - world.z)) if options else None
 
 
-def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=None, beam=None):
+def _remove_ceiling_fill(obj):
+    for child in list(obj.children):
+        if child.type == 'LIGHT' and child.get(CEILING_FILL):
+            data = child.data
+            _clear_shadow_filter(child)
+            bpy.data.objects.remove(child, do_unlink=True)
+            if data.users == 0:
+                bpy.data.lights.remove(data)
+
+
+def _set_ceiling_fill(scene, obj, mode):
+    if mode == 'OFF':
+        _remove_ceiling_fill(obj)
+        return
+    helper = next((child for child in obj.children if child.type == 'LIGHT'
+                   and child.get(CEILING_FILL)), None)
+    if helper is None and mode == 'ON':
+        data = bpy.data.lights.new('Ceiling Fill (Preview)', 'AREA')
+        data.shape = 'DISK'
+        data.size = .52
+        helper = bpy.data.objects.new(data.name, data)
+        (next(iter(obj.users_collection), None) or _collection(scene)).objects.link(helper)
+        helper[CEILING_FILL] = True
+        helper.parent = obj
+        helper.location.z = -.50
+        helper.rotation_euler.x = math.pi
+        helper.hide_select = True
+    if helper is None:
+        return
+    # Keep the preview fill visually tied to its spot without changing that spot's output.
+    if helper.data.users > 1:
+        helper.data = helper.data.copy()
+    source = obj.data
+    helper.data.energy = source.energy * FILL_FRACTION
+    helper.data.color = source.color
+    if hasattr(source, 'use_temperature'):
+        helper.data.use_temperature = source.use_temperature
+        helper.data.temperature = source.temperature
+    for part in _managed_parts(obj):
+        _protect_emitter(helper, part)
+
+
+def _refit_pot(obj, ceilings):
+    part = next((p for p in _managed_parts(obj) if p.data.get(PART_KIND) == POT), None)
+    world = obj.matrix_world.copy()
+    # Never re-seat a manually tilted/scaled fixture or a custom mesh.
+    if not part or (world.to_3x3() @ Vector((0., 0., 1.)) - Vector((0., 0., 1.))).length > .001:
+        return
+    x, y, z = world.translation
+    levels = [level for surface in ceilings if (level := surface.level_at(x, y)) is not None
+              and abs(level - z) <= POT_REFIT_LIMIT]
+    if levels:
+        level = min(levels, key=lambda value: abs(value - z))
+        world.translation.z = level - POT_DROP
+        obj.matrix_world = world
+        part.location.z = POT_DROP - POT_MESH_GAP
+
+
+def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=None, beam=None,
+           fill='KEEP', fit=False):
     old_kind = _kind(obj)
     if mode != 'KEEP' and mode != old_kind:
         old = obj.data
@@ -435,8 +500,10 @@ def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=Non
             remove_fixture(obj)
             if power is None and lumens is None:
                 power = POINT_POWER
-        if mode != POT and LIGHT_BEAM in obj:
-            del obj[LIGHT_BEAM]
+        if mode != POT:
+            _remove_ceiling_fill(obj)
+            if LIGHT_BEAM in obj:
+                del obj[LIGHT_BEAM]
         obj.matrix_world = world
         obj.data = replacement
         if old.users == 0:
@@ -448,9 +515,14 @@ def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=Non
         part = ensure_fixture(obj, next(iter(obj.users_collection), None) or _collection(scene), old_kind)
         _protect_emitter(obj, part)
     _apply_values(obj, temperature, power, radius, lumens=lumens, beam=beam)
+    if is_pot(obj):
+        if fit:
+            _refit_pot(obj, ceilings)
+        _set_ceiling_fill(scene, obj, fill)
 
 
 def remove(obj):
+    _remove_ceiling_fill(obj)
     remove_fixture(obj)
     for child in list(obj.children):
         matrix = child.matrix_world.copy()

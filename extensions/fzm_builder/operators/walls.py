@@ -2231,6 +2231,9 @@ def _draw_simple_light_settings(box, operator, *, updating=False):
         box.label(text='Approximate visual output, not electrical watts.')
     if mode in (room_lights.POT, 'KEEP'):
         box.prop(operator, 'beam_preset')
+        box.prop(operator, 'ceiling_fill')
+        if updating:
+            box.prop(operator, 'fit_pot_to_ceiling')
 
 
 class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
@@ -2272,6 +2275,7 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
         default=800, min=0, max=10000, step=50,
     )
     beam_preset: bpy.props.EnumProperty(name='Beam', items=room_lights.BEAM_ITEMS, default='WIDE')
+    ceiling_fill: bpy.props.BoolProperty(name='Ceiling Fill', description='Add a soft upward preview light under each recessed spot', options={'SKIP_SAVE'})
 
     def invoke(self, context, event):
         self._last_added_type = self.fixture_type
@@ -2373,7 +2377,8 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
                 continue
             seen.add(point_key)
             room_lights.create(context.scene, position, kind, temperature, power, radius,
-                               self.ceiling_offset, lumens=lumens, beam=self.beam_preset)
+                               self.ceiling_offset, lumens=lumens, beam=self.beam_preset,
+                               fill=self.ceiling_fill)
             counter += 1
         self.report({'INFO'}, f"Created {counter} room light(s)")
         return {'FINISHED'}
@@ -2464,6 +2469,17 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
         options={'SKIP_SAVE'},
     )
 
+    ceiling_fill: bpy.props.EnumProperty(
+        name='Ceiling Fill', default='KEEP', options={'SKIP_SAVE'},
+        items=[('KEEP', 'Keep Existing', 'Leave the preview fill on or off as it is'),
+               ('ON', 'On', 'Add a soft upward preview light for the ceiling'),
+               ('OFF', 'Off', 'Remove the upward preview light')],
+    )
+    fit_pot_to_ceiling: bpy.props.BoolProperty(
+        name='Fit Trim to Ceiling', default=True, options={'SKIP_SAVE'},
+        description='Move near-ceiling recessed fixtures just under the ceiling so the trim is visible',
+    )
+
     def invoke(self, context, event):
         if not self.properties.is_property_set('scope'):
             self.scope = 'SELECTED' if room_lights.selected(context) else 'ALL'
@@ -2506,12 +2522,13 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
                   not hasattr(self, '_previous_type') and self.properties.is_property_set('brightness_lumens')) else None
         beam = self.beam_preset if self.beam_preset != 'KEEP' else None
         converting = self.fixture_type in room_lights.NOMINAL_LUMENS
-        if converting:
+        fit = self.fit_pot_to_ceiling and self.fixture_type in (room_lights.POT, 'KEEP')
+        if converting or fit:
             context.view_layer.update()
-        ceilings = room_lights.sample_ceilings(context) if converting else []
+        ceilings = room_lights.sample_ceilings(context) if converting or fit else []
         for obj in lights:
             room_lights.update(context.scene, obj, self.fixture_type, temperature, power, radius, ceilings,
-                               lumens=lumens, beam=beam)
+                               lumens=lumens, beam=beam, fill=self.ceiling_fill, fit=fit)
         self.report({'INFO'}, f"Updated {len(lights)} room light(s)")
         return {'FINISHED'}
 

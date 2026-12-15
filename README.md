@@ -86,11 +86,12 @@ Para migrar uma instalação anterior feita por ZIP, salve uma cópia do projeto
 - **N → FZM Builder → Room Layout → Floor & Ceiling → Baseboard Paint:** selecione o rodapé, o piso do cômodo ou, para rodapés anexados diretamente à parede, a própria parede.
 - Os dois comandos aceitam **HEX**, **RGB** ou **Palette**. Use **Selection** ou **All in Scene**; **Use Default White** restaura o branco. Peças novas continuam brancas por padrão. Para ver o resultado, use **Material Preview**.
 
-## Tetos e iluminação no FZM Builder 5.1.26
+## Tetos e iluminação no FZM Builder
 
 - Em **Room Layout → Floor & Ceiling → Add Ceiling**, o Builder cria um teto por ambiente fechado. Para dividir um teto antigo depois de adicionar paredes, selecione-o e clique em **Update Ceiling Outline**. A atualização mantém a altura e o acabamento existentes.
-- Selecione o teto do ambiente e, em **Lighting → Add Room Lights**, escolha **4″ Recessed Pot Light** ou **Custom Point** e ajuste a temperatura. Para editar ou converter uma luminária, selecione a luz ou o aro e use **Update Room Lights**.
-- O preset começa em 3000 K e 12 W de render no Blender. Isso não é potência elétrica nem conversão de lúmens; o [HALO LTC 4″ de 650 lm](https://www.cooperlighting.com/api/assets/v1/file/CLS/content/halo-ltc4-lt-dm-5cct-specsheet/HALO-4-inch-LT-Canless-LED-Downlight-spec-sheet.pdf) é só uma referência de produto. Potência e suavidade ficam em **Advanced**. O aro e a lente viajam como malha na exportação glTF/GLB; o cone de luz só é reproduzido se o visualizador carregar as luzes do glTF.
+- Em **Lighting → Add Room Lights**, escolha **4″ Recessed Pot Light**, **Round Flush Mount** ou **Custom Point**. Selecione a linha da luz para mover a luminária inteira. O aro acompanha e não bloqueia o próprio feixe.
+- Desde a **5.1.34**, o feixe **Wide** abre a 180°. Em **Update Room Lights**, selecione **Wide** para aplicá-lo aos spots existentes. **Fit Trim to Ceiling** corrige o encaixe dos spots próximos a um teto do Builder. Desmarque para manter as alturas.
+- **Ceiling Fill** é um preenchimento opcional para a prévia, desligado por padrão. Em **Update Room Lights**, use **On** ou **Off** para comparar sem alterar a potência do spot.
 
 ## Ferramentas arquivadas
 
