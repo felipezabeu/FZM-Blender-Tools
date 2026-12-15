@@ -21,6 +21,8 @@ def finishes(scene):
         out.append(('chrome','Chrome'))
     if any('brushed gold' in n for n in names):
         out.append(('brushed-gold','Brushed Gold'))
+    if any('matte black' in n or 'preto fosco' in n for n in names):
+        out.append(('matte-black','Matte Black'))
     return out
 
 def semantic(name):
@@ -34,6 +36,10 @@ class FZM_PG_viewer_prefs(bpy.types.PropertyGroup):
     primary: StringProperty(name="Default layout")
     chrome: BoolProperty(name="Chrome")
     gold: BoolProperty(name="Brushed Gold")
+    black: BoolProperty(name="Matte Black")
+    shower_target: PointerProperty(name="Shower object",type=bpy.types.Object,poll=lambda self,obj: bool(_shower_control(obj)))
+    shower_round: BoolProperty(name="Round / Redondo")
+    shower_square: BoolProperty(name="Square / Quadrado")
     fixture_scope: EnumProperty(name="Apply to", items=[
         ('SUPPORTED', 'All compatible fixtures', 'Only supported metallic material slots'),
         ('SELECTED', 'Only chosen objects', 'Capture specific objects selected in the model'),
@@ -48,7 +54,7 @@ def draft(context):
     approved=[{'id':semantic(item.name),'label':item.name} for item in p.layouts if item.exposed and item.name in available]
     if not approved: raise ValueError('Select at least one layout')
     if p.primary not in {item['label'] for item in approved}: raise ValueError('Default layout must be included')
-    switches={'chrome':p.chrome,'brushed-gold':p.gold}
+    switches={'chrome':p.chrome,'brushed-gold':p.gold,'matte-black':p.black}
     approved_finishes=[{'id':i,'label':n} for i,n in finishes(context.scene) if switches[i]]
     options={'finish':approved_finishes} if approved_finishes else {}
     if p.wall_enabled:
@@ -65,7 +71,34 @@ def draft(context):
                 raise ValueError('Choose at least one fixture object, or use All compatible fixtures')
             scope={'scope':'selected','objects':chosen}
         result['finishTargets']=scope
+    if p.shower_round or p.shower_square:
+        target=p.shower_target
+        if not target or target.name not in context.scene.objects or not _shower_control(target):
+            raise ValueError('Choose the New Life shower object to approve its models')
+        requested={'round':p.shower_round,'square':p.shower_square}
+        result['approved']['shower-model']=[{'id':k,'label':label} for k,label in SHOWER_CHOICES if requested[k]]
+        result['geometryTargets']=[{'id':'shower','category':'shower-model','sourceObject':target.name,'layouts':{}}]
     return result
+
+SHOWER_CHOICES=(('round','Redondo'),('square','Quadrado'))
+
+def _shower_control(obj):
+    if not obj or obj.type!='MESH' or obj.library or obj.override_library:
+        return None
+    try:
+        key=json.loads(obj.get('Controles','{}'))['Modelo']
+        values=json.loads(obj.get('Seletores','{}'))['Modelo']
+    except (TypeError,ValueError,KeyError):
+        return None
+    if not isinstance(values,list) or len(values)!=2 or len(set(values))!=2 or not all(type(v) is int for v in values):
+        return None
+    for mod in obj.modifiers:
+        if mod.type!='NODES' or not mod.node_group or not mod.node_group.name.startswith('Chuveiro New Life | Configuração'):
+            continue
+        if key not in mod: continue
+        if any(n.bl_idname=='GeometryNodeMenuSwitch' and [x.name for x in n.enum_items]==['Redondo','Quadrado'] for n in mod.node_group.nodes):
+            return mod,key,values
+    return None
 
 class FZM_OT_prepare_viewer(bpy.types.Operator):
     bl_idname="fzm.prepare_viewer"
@@ -92,7 +125,7 @@ class FZM_OT_prepare_viewer(bpy.types.Operator):
         options=finishes(context.scene)
         if options:
             box=root.box();box.label(text="Approved fixture finishes")
-            for key,label in options: box.prop(p,"chrome" if key=="chrome" else "gold",text=label)
+            for key,label in options: box.prop(p,{"chrome":"chrome","brushed-gold":"gold","matte-black":"black"}[key],text=label)
             box.prop(p,'fixture_scope')
             if p.fixture_scope=='SELECTED':
                 picked=json.loads(p.targets_json or '[]')
@@ -100,6 +133,12 @@ class FZM_OT_prepare_viewer(bpy.types.Operator):
                 box.label(text=f'{len(picked)} object(s) chosen')
                 for name in picked[:4]:
                     box.label(text=name)
+        if any(_shower_control(obj) for obj in context.scene.objects):
+            shower=root.box()
+            shower.label(text="Approved shower model options")
+            shower.prop(p,'shower_target')
+            shower.prop(p,'shower_round')
+            shower.prop(p,'shower_square')
         root.prop(p,"wall_enabled")
         if p.wall_enabled: root.prop(p,"wall_hex")
         self.layout.label(text="Save the scene to keep selections; export the draft separately.")
@@ -151,6 +190,46 @@ def _helper(obj):
             or bool(obj.get('IS_DETAIL_TEXT'))
             or obj.name in {'Door Text','Window Text','Door Swing Annotation'})
 
+def _export_shower(context, base, data, layout_id):
+    entry,=data['geometryTargets']
+    obj=context.scene.objects[entry['sourceObject']]
+    layer=context.view_layer
+    if obj.name not in layer.objects or not obj.visible_get(view_layer=layer):
+        return
+    mod,socket,values=_shower_control(obj)
+    previous=mod[socket]
+    if previous not in values:
+        raise ValueError('The chosen shower has no supported current model')
+    active=layer.objects.active
+    selected=[o for o in layer.objects if o.select_get(view_layer=layer)]
+    output={'default':SHOWER_CHOICES[values.index(previous)][0],'options':[]}
+    try:
+        for other in selected: other.select_set(False,view_layer=layer)
+        obj.select_set(True,view_layer=layer)
+        layer.objects.active=obj
+        approved={choice['id'] for choice in data['approved']['shower-model']}
+        for (option,label),value in zip(SHOWER_CHOICES,values):
+            if option not in approved:continue
+            mod[socket]=value
+            obj.update_tag()
+            layer.update()
+            relative=f'variants/shower/{layout_id}/{option}.glb'
+            target=base/relative
+            target.parent.mkdir(parents=True,exist_ok=True)
+            status=bpy.ops.export_scene.gltf(filepath=str(target),export_format='GLB',
+                use_selection=True,use_visible=True,export_apply=True,export_lights=False,export_cameras=False)
+            if status!={'FINISHED'} or not target.is_file():
+                raise RuntimeError('Could not export isolated shower: '+label)
+            output['options'].append({'id':option,'label':label,'model':relative})
+    finally:
+        mod[socket]=previous
+        obj.update_tag()
+        obj.select_set(False,view_layer=layer)
+        for other in selected: other.select_set(True,view_layer=layer)
+        layer.objects.active=active
+        layer.update()
+    entry['layouts'][layout_id]=output
+
 def export_package(context, destination):
     data=draft(context)
     layer=context.view_layer
@@ -175,12 +254,16 @@ def export_package(context, destination):
                         use_visible=True,export_apply=True,export_lights=False,export_cameras=False)
                     if status!={'FINISHED'} or not target.is_file():
                         raise RuntimeError('Could not export '+name)
+                    if data.get('geometryTargets'):
+                        _export_shower(context,base,data,item['id'])
                 finally:
                     for obj,was_hidden in hidden: obj.hide_set(was_hidden,view_layer=layer)
                     layer.update()
         finally:
             for name,was_excluded in exclusions.items(): collections[name].exclude=was_excluded
             layer.update()
+        if data.get('geometryTargets') and not data['geometryTargets'][0]['layouts']:
+            raise ValueError('The approved shower is hidden in every approved layout')
         (base/'project.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         with zipfile.ZipFile(destination,'w',compression=zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(base.rglob('*')):

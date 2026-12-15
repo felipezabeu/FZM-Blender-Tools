@@ -116,3 +116,5 @@ FZM Tile Panels: MIT (`LICENSE.txt` na extensão). Licenças das extensões arqu
 ## Preparar para o visualizador
 
 Abra **FZM Builder → Layout Views → Prepare for Viewer**. Marque os layouts que o cliente poderá ver, escolha o principal e habilite só as opções desejadas. **Export Viewer Package** gera um ZIP local com a configuração aprovada e um GLB por layout. O Blender restaura a visibilidade que estava em uso. O botão não publica nem gera credenciais; a verificação e a publicação acontecem separadamente.
+
+A partir da 5.1.39, o preparador pode incluir **Matte Black** e trocar individualmente o modelo do chuveiro New Life (**Redondo** ou **Quadrado**). Marque apenas as variantes que quer oferecer. O modelo original continua disponível como referência.
