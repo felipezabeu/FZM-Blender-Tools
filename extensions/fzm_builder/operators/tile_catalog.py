@@ -1,5 +1,6 @@
 """Built-in tile finishes: procedural colors plus packaged directional porcelain texture atlases."""
 from pathlib import Path
+import json
 
 from .vein_faces import VARIANTS, porcelain_color
 
@@ -18,13 +19,36 @@ TILE_FINISHES = {
     'WHITE_GREY_VEINS_06': (VARIANTS['06'][-1], (.74, .71, .67, 1), (.42, .41, .39, 1), PORCELAIN_PREFIX + '06'),
     'WHITE_GREY_VEINS_07': (VARIANTS['07'][-1], (.70, .73, .76, 1), (.39, .43, .47, 1), PORCELAIN_PREFIX + '07'),
 }
-FINISH_OPTIONS = (('CUSTOM', 'Custom Color or Photo', 'Use your own color or tile-face photo'), *(
+CATALOG_ASSETS = Path(__file__).resolve().parents[1] / 'assets'
+PRODUCT_TILES = json.loads((CATALOG_ASSETS / 'catalog_tiles.json').read_text(encoding='utf-8'))
+PRODUCT_SIZE = 'fzm_product_tile_size_m'
+
+
+def product_size(key):
+    row = PRODUCT_TILES.get(key)
+    return tuple(n * .0254 for n in row['size_in']) if row else None
+
+
+def product_label(key):
+    return ' × '.join(f'{n:g}' for n in PRODUCT_TILES[key]['size_in']) + ' in · fixed product size'
+
+
+CUSTOM_OPTIONS = (('CUSTOM', 'Custom Color or Photo', 'Use your own color or tile-face photo'), *(
     (key, row[0], ('Catalog-inspired texture with aligned, shuffled tile faces'
                    if row[3].startswith(PORCELAIN_PREFIX) else 'Built-in procedural tile finish'))
     for key, row in TILE_FINISHES.items()))
+PRODUCT_OPTIONS = tuple((key, row['name'], product_label(key)) for key, row in PRODUCT_TILES.items())
+FINISH_OPTIONS = CUSTOM_OPTIONS + PRODUCT_OPTIONS
+FINISH_MODES = (('PRESET', 'Presets', 'Catalog products with fixed supplier dimensions'),
+                ('CUSTOM', 'Custom', 'Generic finishes, solid color and a local photo'))
 
 
 def finish_entry(key):
+    if key in PRODUCT_TILES:
+        row = PRODUCT_TILES[key]
+        w, h = product_size(key)
+        return {'id': key, 'name': row['name'], 'image': str(CATALOG_ASSETS / 'catalog_tile_faces' / row['image']),
+                'width': w, 'height': h, 'product_tile': True, 'polished': row['finish'] == 'POLISHED'}
     name, color, accent, texture = TILE_FINISHES[key]
     return {'id': key, 'name': name, 'color': color, 'accent': accent, 'texture': texture}
 
