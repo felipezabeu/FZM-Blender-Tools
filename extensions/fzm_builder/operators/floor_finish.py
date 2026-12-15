@@ -12,7 +12,7 @@ from .floor_wood import (
     BOARD_ANGLE, BOARD_DIMENSIONS, BOARD_HERRINGBONE, BOARD_LENGTH, BOARD_WIDTH, attach_board_shader,
 )
 from .tile_shader import base_material
-from .tile_catalog import PORCELAIN_PREFIX, TILE_FINISHES, attach_tile_finish, finish_entry
+from .tile_catalog import FINISH_MODES, PORCELAIN_PREFIX, PRODUCT_OPTIONS, PRODUCT_SIZE, PRODUCT_TILES, TILE_FINISHES, attach_tile_finish, finish_entry, product_label
 
 
 DEFAULTS = (
@@ -21,7 +21,7 @@ DEFAULTS = (
     {"id": "grey_wood", "name": "Grey Wood (generic)", "color": (.34, .33, .31, 1), "grain": (.13, .135, .14, 1), "wood_boards": True},
     {"id": "neutral_tile", "name": "Neutral Porcelain (generic)", "color": (.58, .55, .49, 1)},
     {"id": "dark_stone", "name": "Dark Stone (generic)", "color": (.10, .105, .11, 1)},
-    *(finish_entry(key) for key in TILE_FINISHES),
+    *(finish_entry(key) for key in (*TILE_FINISHES, *PRODUCT_TILES)),
 )
 # Blender must retain references to strings returned by dynamic enum callbacks.
 _enum_items = {}
@@ -55,6 +55,8 @@ def catalog_entries():
 def list_presets(self, context):
     items = []
     for key, row in catalog_entries().items():
+        if key in PRODUCT_TILES:
+            continue
         number = _enum_numbers.setdefault(key, len(_enum_numbers) + 1)
         name = row["name"]
         items.append(_enum_items.setdefault((key, name), (key, name, "", number)))
@@ -138,6 +140,9 @@ def create_material(data):
             links.new(texture.outputs["Color"], pbr.inputs["Base Color"])
             material["fzm_image_repeat_m"] = (width, height)
             material["fzm_image_source_name"] = path.name
+            if data.get("product_tile"):
+                material[PRODUCT_SIZE] = (width, height)
+                pbr.inputs["Roughness"].default_value = .23 if data.get("polished") else .48
         elif data.get("texture"):
             attach_tile_finish(material, pbr, data)
         elif data.get("grain"):
@@ -190,6 +195,8 @@ class FZM_OT_floor_finish(bpy.types.Operator):
         ('IMAGE', "Local Image", "Select a local surface texture without registering it"),
     ))
     preset: bpy.props.EnumProperty(name="Preset", items=list_presets)
+    finish_mode: bpy.props.EnumProperty(name="Finish Source", items=FINISH_MODES, default='CUSTOM')
+    product_preset: bpy.props.EnumProperty(name="Product", items=PRODUCT_OPTIONS)
     color: bpy.props.FloatVectorProperty(name="Color", subtype='COLOR', size=4,
         min=0, max=1, default=(.55, .48, .36, 1))
     filepath: bpy.props.StringProperty(name="Image File", subtype='FILE_PATH')
@@ -222,7 +229,9 @@ class FZM_OT_floor_finish(bpy.types.Operator):
             material = base_material(obj.material_slots[index].material)
             source = material.get("fzm_floor_finish_source") if material else None
             row = catalog_entries().get(source)
-            if is_wood_board_preset(row):
+            if row and row.get("product_tile") and not self.properties.is_property_set("finish_mode"):
+                self.finish_mode,self.product_preset='PRESET',source
+            elif is_wood_board_preset(row):
                 if not self.properties.is_property_set("mode"):
                     self.mode = 'CATALOG'
                 if not self.properties.is_property_set("preset"):
@@ -248,6 +257,11 @@ class FZM_OT_floor_finish(bpy.types.Operator):
 
     def draw(self, context):
         layout = self.layout
+        layout.prop(self, "finish_mode", expand=True)
+        if self.finish_mode == 'PRESET':
+            layout.prop(self, "product_preset")
+            layout.label(text=product_label(self.product_preset), icon='LOCKED')
+            return
         layout.prop(self, "mode")
         if self.mode == 'CATALOG':
             layout.prop(self, "preset")
@@ -261,6 +275,8 @@ class FZM_OT_floor_finish(bpy.types.Operator):
                 if get_spec(context.active_object):
                     layout.label(text="Floor Tile Layout overrides wood joints.", icon='INFO')
                     layout.label(text="In Floor Tile Layout, choose No Tile Layout to see the wood pattern.")
+            if row and row.get("product_tile"):
+                layout.label(text=product_label(row["id"]), icon='LOCKED')
             if row and row.get("texture", "").startswith(PORCELAIN_PREFIX) and not get_spec(context.active_object):
                 layout.label(text="Set Floor Tile Layout to shuffle the faces tile by tile.", icon='INFO')
         else:
@@ -282,7 +298,9 @@ class FZM_OT_floor_finish(bpy.types.Operator):
             return {'CANCELLED'}
         material = None
         try:
-            if self.mode == 'CATALOG':
+            if self.finish_mode == 'PRESET':
+                data = finish_entry(self.product_preset)
+            elif self.mode == 'CATALOG':
                 data = catalog_entries().get(self.preset or DEFAULTS[0]["id"])
                 if not data:
                     raise ValueError("Catalog preset unavailable.")

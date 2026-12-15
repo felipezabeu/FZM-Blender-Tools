@@ -1,12 +1,12 @@
 """Compile the shared tile layout into a Blender material; no tiles as objects."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite, sqrt
 
 import bpy
 
 from ..tile_core import tile_pitch
 from .floor_wood import hide_board_pattern
-from .tile_catalog import PORCELAIN_TAG, apply_directional_porcelain
+from .tile_catalog import PRODUCT_SIZE, PORCELAIN_TAG, apply_directional_porcelain
 
 
 PATTERNS = (('STACK', "Stack", "Straight aligned joints"),
@@ -191,8 +191,12 @@ def base_material(material):
 
 def tile_material(source, settings, *, one_image_per_tile=False):
     """Maintain original finish shader/scale; only blend grout on the surface."""
-    pitch_u, pitch_v, cycle = validate(settings)
     source = base_material(source)
+    product_size = source.get(PRODUCT_SIZE) if source is not None else None
+    if product_size:
+        settings = replace(settings, width=product_size[0], height=product_size[1], shape='RECTANGLE')
+        one_image_per_tile = True
+    pitch_u, pitch_v, cycle = validate(settings)
     mat = source.copy() if source is not None else bpy.data.materials.new('FZM Neutral Tile')
     try:
         if source is None:

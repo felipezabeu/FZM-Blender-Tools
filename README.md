@@ -124,3 +124,7 @@ A partir da 5.1.40, **Paint Room Walls → Input → BM Favorites** oferece dez 
 A partir da 5.1.41, **Prepare for Viewer** também apresenta as pinturas do Builder identificadas no modelo visível como opções não marcadas. Os controles globais de estilo de **rodapé**, **guarnição** e **porta** usam somente os perfis compatíveis já existentes e exportam as peças por layout sem modificar o projeto. Somente folhas de porta Builder v4 compatíveis entram no grupo de portas.
 
 Desde a 5.1.42, **Doors & Windows → Window Prompts** permite escolher Picture, Double Slider, Awning ou Double Hung para uma janela 3D. Picture e Awning podem ter uma divisão adicional vertical ou horizontal. O vidro usa o vidro transparente Besso se ele já estiver disponível no projeto, com alternativa local clara. O casing usa os perfis Flat, Colonial e Step Bevel das portas. Os tipos são mostrados fechados; atualizar os acabamentos não recria o recorte da parede nem muda cenas ao apenas abrir o arquivo.
+
+### Tiles do catálogo FZM
+
+Desde a 5.1.43, **Wall Tiles → Tile Finish** e **Floor Finish → Catalog** oferecem cinco porcelanatos Besso e os seis desenhos Artisan da Tile Shoppes, em três cores cada. Os presets de produto usam o tamanho do fornecedor e uma foto de face por peça; os Artisan são 8 × 8 nominais e 7,87 × 7,87 pol. reais. A paginação e o rejunte continuam ajustáveis. Os genéricos e a foto própria continuam com medidas editáveis. As imagens são prévias do acabamento e são incluídas no arquivo Blender ao aplicar. As fontes e SKUs estão no catálogo de presets do add-on.

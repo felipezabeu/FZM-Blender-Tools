@@ -1,0 +1,255 @@
+{
+  "BESSO_NERO_POLISHED": {
+    "name": "Nero Polished (24 × 24 in)",
+    "image": "besso_nero_polished.jpg",
+    "size_in": [
+      24,
+      24
+    ],
+    "sku": "4643",
+    "source": "https://bessofloor.com/products/p24?variant=49327951544603",
+    "finish": "POLISHED"
+  },
+  "BESSO_STONE_GREY_MATTE": {
+    "name": "Stone Grey Matte (24 × 12 in)",
+    "image": "besso_stone_grey_matte.jpg",
+    "size_in": [
+      24,
+      12
+    ],
+    "sku": "14010260",
+    "source": "https://bessofloor.com/products/m51?variant=49381153407259",
+    "finish": "MATTE"
+  },
+  "BESSO_CONCRETE_GREY_MATTE": {
+    "name": "Concrete Grey Matte (24 × 12 in)",
+    "image": "besso_concrete_grey_matte.jpg",
+    "size_in": [
+      24,
+      12
+    ],
+    "sku": "14010258",
+    "source": "https://bessofloor.com/products/m50?variant=49327950856475",
+    "finish": "MATTE"
+  },
+  "BESSO_GREY_GOLD_VEIN_MATTE": {
+    "name": "Grey Gold Vein Matte (24 × 12 in)",
+    "image": "besso_grey_gold_vein_matte.jpg",
+    "size_in": [
+      24,
+      12
+    ],
+    "sku": "0306153",
+    "source": "https://bessofloor.com/products/m70?variant=49327950922011",
+    "finish": "MATTE"
+  },
+  "BESSO_SOFT_WHITE_VEIN": {
+    "name": "Soft White Vein (24 × 24 in)",
+    "image": "besso_soft_white_vein.jpg",
+    "size_in": [
+      24,
+      24
+    ],
+    "sku": "7248",
+    "source": "https://bessofloor.com/products/b360m0633?variant=49328073933083",
+    "finish": "POLISHED"
+  },
+  "ARTISAN_VERONA_LIGHT_GREY": {
+    "name": "Artisan Verona — Light Grey",
+    "image": "artisan_verona_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60314",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-baroque-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_VERONA_BEIGE": {
+    "name": "Artisan Verona — Beige",
+    "image": "artisan_verona_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60321",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-baroque-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_VERONA_LIGHT_BLUE": {
+    "name": "Artisan Verona — Light Blue",
+    "image": "artisan_verona_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60328",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-baroque-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_HALO_LIGHT_GREY": {
+    "name": "Artisan Halo — Light Grey",
+    "image": "artisan_halo_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60317",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-zenith-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_HALO_BEIGE": {
+    "name": "Artisan Halo — Beige",
+    "image": "artisan_halo_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60324",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-zenith-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_HALO_LIGHT_BLUE": {
+    "name": "Artisan Halo — Light Blue",
+    "image": "artisan_halo_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60331",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-zenith-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_NOVA_LIGHT_GREY": {
+    "name": "Artisan Nova — Light Grey",
+    "image": "artisan_nova_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60315",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-northstar-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_NOVA_BEIGE": {
+    "name": "Artisan Nova — Beige",
+    "image": "artisan_nova_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60322",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-northstar-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_NOVA_LIGHT_BLUE": {
+    "name": "Artisan Nova — Light Blue",
+    "image": "artisan_nova_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60329",
+    "source": "https://tileshoppes.com/products/8x8-format-northstar-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FLEUR_LIGHT_GREY": {
+    "name": "Artisan Fleur — Light Grey",
+    "image": "artisan_fleur_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60313",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-clover-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FLEUR_BEIGE": {
+    "name": "Artisan Fleur — Beige",
+    "image": "artisan_fleur_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60320",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-clover-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FLEUR_LIGHT_BLUE": {
+    "name": "Artisan Fleur — Light Blue",
+    "image": "artisan_fleur_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60327",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-clover-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_MERIDIAN_LIGHT_GREY": {
+    "name": "Artisan Meridian — Light Grey",
+    "image": "artisan_meridian_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60316",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-compass-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_MERIDIAN_BEIGE": {
+    "name": "Artisan Meridian — Beige",
+    "image": "artisan_meridian_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60323",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-compass-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_MERIDIAN_LIGHT_BLUE": {
+    "name": "Artisan Meridian — Light Blue",
+    "image": "artisan_meridian_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60330",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-compass-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FACET_LIGHT_GREY": {
+    "name": "Artisan Facet — Light Grey",
+    "image": "artisan_facet_light_grey.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60318",
+    "source": "https://tileshoppes.com/products/8x8-format-diamond-light-grey-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FACET_BEIGE": {
+    "name": "Artisan Facet — Beige",
+    "image": "artisan_facet_beige.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60325",
+    "source": "https://tileshoppes.com/products/8x8-format-diamond-beige-porcelain-matte-tile",
+    "finish": "MATTE"
+  },
+  "ARTISAN_FACET_LIGHT_BLUE": {
+    "name": "Artisan Facet — Light Blue",
+    "image": "artisan_facet_light_blue.jpg",
+    "size_in": [
+      7.87,
+      7.87
+    ],
+    "sku": "0808-60332",
+    "source": "https://tileshoppes.com/collections/tile/products/8x8-format-diamond-light-blue-porcelain-matte-tile",
+    "finish": "MATTE"
+  }
+}

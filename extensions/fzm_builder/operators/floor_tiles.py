@@ -1,6 +1,8 @@
 """Tile layout controls for a Floor region, independent of its base finish."""
 from dataclasses import asdict
 
+from .tile_catalog import PRODUCT_SIZE
+
 import bpy
 
 from .tile_shader import (
@@ -123,16 +125,25 @@ class FZM_OT_floor_tile_layout(bpy.types.Operator):
         layout = self.layout
         layout.prop(self, 'pattern')
         if self.pattern != 'NONE':
-            layout.prop(self, 'tile_shape')
-            if self.tile_shape == 'RECTANGLE':
-                layout.prop(self, 'tile_width')
-                layout.prop(self, 'tile_height')
+            sizes = [base_material(context.active_object.material_slots[i].material)
+                     for i in floor_surface_indices(context.active_object)
+                     if i < len(context.active_object.material_slots)]
+            if sizes and all(mat is not None and mat.get(PRODUCT_SIZE) for mat in sizes):
+                layout.label(text='Product dimensions come from Floor Finish.', icon='LOCKED')
             else:
-                layout.prop(self, 'mosaic_size')
+                self._draw_generic_dimensions(layout)
             for name in ('grout', 'angle', 'offset_u', 'offset_v', 'grout_color'):
                 layout.prop(self, name)
             layout.label(text='This changes joints, not the selected Floor Finish.')
             layout.label(text='View in Material Preview or Rendered mode.')
+
+    def _draw_generic_dimensions(self,layout):
+        layout.prop(self, 'tile_shape')
+        if self.tile_shape == 'RECTANGLE':
+            layout.prop(self, 'tile_width')
+            layout.prop(self, 'tile_height')
+        else:
+            layout.prop(self, 'mosaic_size')
 
     def execute(self, context):
         size = self.mosaic_size if self.properties.is_property_set('mosaic_size') else MOSAIC_SIZE.get(self.tile_shape, .0508)

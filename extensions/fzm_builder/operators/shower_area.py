@@ -8,7 +8,7 @@ from mathutils import Vector
 
 from .. import hb_types
 from .floor_finish import create_material
-from .tile_catalog import FINISH_OPTIONS, finish_entry
+from .tile_catalog import CUSTOM_OPTIONS, FINISH_MODES, FINISH_OPTIONS, PRODUCT_OPTIONS, finish_entry, product_label, product_size
 from .wall_tile_shell import build_shell
 from .tile_shader import PATTERNS, MOSAIC_SIZE, SHAPES, TileSpec, base_material, dispose_if_unused, reset_mosaic_size, tile_material, validate
 
@@ -407,6 +407,10 @@ def remove_controller(context, controller):
 def create_or_update(context, objects, heights, bottom, spec, color, filepath, existing=None, *, finish='CUSTOM', thickness=None):
     if thickness is None:
         thickness = lining_thickness(existing[OPTIONS]) if existing else DEFAULT_THICKNESS
+    from dataclasses import replace
+    fixed_size = product_size(finish)
+    if fixed_size:
+        spec = replace(spec, width=fixed_size[0], height=fixed_size[1], shape='RECTANGLE')
     active_photo = filepath if finish == 'CUSTOM' else ''
     validate(spec)
     selected = set(objects)
@@ -494,7 +498,15 @@ class FZM_OT_shower_area(bpy.types.Operator):
     bottom: bpy.props.FloatProperty(name='Start Above Wall Base',unit='LENGTH',default=0.,min=0.,max=10.)
     tile_shape: bpy.props.EnumProperty(name='Tile Shape',items=SHAPES,default='RECTANGLE',update=reset_mosaic_size)
     mosaic_size: bpy.props.FloatProperty(name='Mosaic Piece Size',unit='LENGTH',min=.01,max=10.,default=.0508)
-    tile_finish: bpy.props.EnumProperty(name='Tile Finish',items=FINISH_OPTIONS,default='CUSTOM')
+    tile_finish: bpy.props.EnumProperty(name='Tile Finish',items=FINISH_OPTIONS,default='CUSTOM',options={'HIDDEN'})
+    finish_mode: bpy.props.EnumProperty(name='Finish Source', items=FINISH_MODES, default='CUSTOM')
+    product_preset: bpy.props.EnumProperty(name='Product', items=PRODUCT_OPTIONS)
+    custom_finish: bpy.props.EnumProperty(name='Tile Finish', items=CUSTOM_OPTIONS, default='CUSTOM')
+
+    def chosen_finish(self):
+        if not self.properties.is_property_set('finish_mode') and self.properties.is_property_set('tile_finish'):
+            return self.tile_finish
+        return self.product_preset if self.finish_mode == 'PRESET' else self.custom_finish
     tile_width: bpy.props.FloatProperty(name='Tile Width',unit='LENGTH',default=.6096,min=.01,max=10.)
     tile_height: bpy.props.FloatProperty(name='Tile Height',unit='LENGTH',default=.3048,min=.01,max=10.)
     grout: bpy.props.FloatProperty(name='Grout Width',unit='LENGTH',default=.003,min=0.,max=.10)
@@ -532,7 +544,11 @@ class FZM_OT_shower_area(bpy.types.Operator):
             self.lining=lining_thickness(opt)
             self.bottom,self.filepath,self.tile_color=opt['bottom'],opt['filepath'],opt['tile_color']
             spec=opt['tile']
-            self.tile_finish=opt.get('finish','CUSTOM')
+            saved_finish=opt.get('finish','CUSTOM')
+            if product_size(saved_finish):
+                self.finish_mode,self.product_preset='PRESET',saved_finish
+            else:
+                self.finish_mode,self.custom_finish='CUSTOM',saved_finish
             self.tile_shape=spec.get('shape','RECTANGLE')
             if self.tile_shape == 'RECTANGLE':
                 self.tile_width,self.tile_height=spec['width'],spec['height']
@@ -566,20 +582,30 @@ class FZM_OT_shower_area(bpy.types.Operator):
         layout.prop(self,'bottom')
         layout.prop(self,'lining')
         col=layout.column(align=True)
+        col.prop(self,'finish_mode',expand=True)
+        finish=self.chosen_finish()
+        col.prop(self,'product_preset' if self.finish_mode == 'PRESET' else 'custom_finish')
+        if product_size(finish):
+            col.prop(self,'pattern')
+            col.label(text=product_label(finish), icon='LOCKED')
+        else:
+            self._draw_generic_dimensions(col)
+        for name in ('grout','angle','offset_u','offset_v','grout_color'):
+            col.prop(self,name)
+        if finish == 'CUSTOM':
+            col.prop(self,'tile_color')
+            col.prop(self,'filepath')
+        layout.label(text='Joints follow the continuous inner wall path.')
+        layout.label(text='Use Wall Divider on one wall or tile face to limit its width.')
+        layout.label(text='View in Material Preview or Rendered mode.')
+
+    def _draw_generic_dimensions(self,col):
         col.prop(self,'tile_shape')
         if self.tile_shape == 'RECTANGLE':
             for name in ('pattern','tile_width','tile_height'):
                 col.prop(self,name)
         else:
             col.prop(self,'mosaic_size')
-        for name in ('grout','angle','offset_u','offset_v','grout_color','tile_finish'):
-            col.prop(self,name)
-        if self.tile_finish == 'CUSTOM':
-            col.prop(self,'tile_color')
-            col.prop(self,'filepath')
-        layout.label(text='Joints follow the continuous inner wall path.')
-        layout.label(text='Use Wall Divider on one wall or tile face to limit its width.')
-        layout.label(text='View in Material Preview or Rendered mode.')
 
     def execute(self,context):
         controller=controller_for(context.active_object)
@@ -597,7 +623,7 @@ class FZM_OT_shower_area(bpy.types.Operator):
             spec=TileSpec(self.pattern,*dimensions,self.grout,self.angle,
                           self.offset_u,self.offset_v,tuple(self.grout_color),self.tile_shape)
             controller=create_or_update(context,walls,(self.height_1,self.height_2,self.height_3),
-                self.bottom,spec,tuple(self.tile_color),self.filepath,controller,finish=self.tile_finish,
+                self.bottom,spec,tuple(self.tile_color),self.filepath,controller,finish=self.chosen_finish(),
                 thickness=self.lining if self.properties.is_property_set('lining') else None)
         except (ValueError, RuntimeError, OSError) as err:
             self.report({'WARNING'},str(err))
