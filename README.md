@@ -112,3 +112,7 @@ O cromado polido dos assets da biblioteca foi padronizado na origem. Os ajustes 
 ## Licenças
 
 FZM Tile Panels: MIT (`LICENSE.txt` na extensão). Licenças das extensões arquivadas preservadas com o código.
+
+## Preparar para o visualizador
+
+Abra **FZM Builder → Layout Views → Prepare for Viewer**. Marque os layouts que o cliente poderá ver, escolha o principal e habilite só as opções desejadas. **Export Viewer Package** gera um ZIP local com a configuração aprovada e um GLB por layout. O Blender restaura a visibilidade que estava em uso. O botão não publica nem gera credenciais; a verificação e a publicação acontecem separadamente.

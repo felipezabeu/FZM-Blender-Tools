@@ -5,7 +5,7 @@ from .. import hb_details
 from ..operators.shower_fixtures import FIXTURE, fixture_from
 from ..operators.wall_divider import divider_wall
 from ..operators.shower_area import WALL_DIVIDERS
-from ..operators import door_units, room_lights
+from ..operators import door_units, room_lights, prepare_viewer
 from .menus import draw_door_actions
 
 CATEGORY_NAME = "FZM Builder"
@@ -663,6 +663,7 @@ class HOME_BUILDER_PT_layout_views(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        prepare_viewer.draw_buttons(self, context)
 
         row = layout.row(align=True)
         row.scale_y = 1.5

@@ -7,7 +7,7 @@ from .ui import view3d_sidebar
 from .ui import door_pose, menu_apend, room_tools, wall_edit
 from .ui import menus
 from .operators import walls
-from .operators import finishes, shower_niche_host, chrome_finish
+from .operators import finishes, shower_niche_host, chrome_finish, prepare_viewer
 from .operators import doors_windows, door_swing, door_move, door_units
 from .operators import layouts
 from .operators import rooms
@@ -26,7 +26,7 @@ from bpy.app.handlers import persistent
 bl_info = {
     "name": "FZM Builder",
     "author": "Andrew Peel",
-    "version": (5, 1, 37),
+    "version": (5, 1, 38),
     "blender": (5, 0, 0),
     "location": "3D Viewport Sidebar",
     "description": "Library for Designing Interior Spaces",
@@ -212,6 +212,7 @@ def register():
     walls.register()
     finishes.register()
     chrome_finish.register()
+    prepare_viewer.register()
     shower_niche_host.register()
     layouts.register()
     rooms.register()
@@ -251,6 +252,7 @@ def unregister():
     hb_props_obstacles.unregister()
     ops_obstacles.unregister()
     shower_niche_host.unregister()
+    prepare_viewer.unregister()
     chrome_finish.unregister()
     finishes.unregister()
     walls.unregister()
