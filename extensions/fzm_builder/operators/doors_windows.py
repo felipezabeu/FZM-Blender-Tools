@@ -8,7 +8,7 @@ import math
 from mathutils import Vector
 from ..hb_details import GeoNodeText
 from . import door_swing, door_units
-from . import door_panel_fill, finishes, hinged_doors, native_doors, window_content
+from . import door_panel_fill, finishes, hinged_doors, native_doors, window_content, window_casing
 
 # Single door swing options: (label, {geo node inputs})
 SINGLE_DOOR_SWINGS = [
@@ -1523,43 +1523,76 @@ class FZM_OT_edit_door(bpy.types.Operator):
         return {'FINISHED'}
 
 
+WINDOW_STYLES = (
+    ('PICTURE', 'Picture', 'Fixed window with a single pane'),
+    ('DOUBLE_SLIDER', 'Double Slider', 'Two side-by-side sliding sashes'),
+    ('AWNING', 'Awning', 'Top-hung sash shown closed'),
+    ('DOUBLE_HUNG', 'Double Hung', 'Two vertically stacked sashes'),
+)
+WINDOW_DIVISIONS = (
+    ('NONE', 'None', 'Keep one clear opening within the sash'),
+    ('VERTICAL', 'Vertical', 'Add a vertical bar to split the sash left and right'),
+    ('HORIZONTAL', 'Horizontal', 'Add a horizontal bar to split the sash top and bottom'),
+)
+
+
+def _window_cage(obj):
+    if obj is not None and obj.get('FZM_WINDOW_CASING'):
+        obj = obj.parent
+    return window_content.cage_for(obj)
+
+
 class home_builder_doors_windows_OT_window_prompts(bpy.types.Operator):
     bl_idname = "home_builder_doors_windows.window_prompts"
     bl_label = "Window Prompts"
-    bl_description = "Edit the opening or add/remove its simple 3D frame and glass"
+    bl_description = "Edit dimensions, glazing style, and casing without replacing the opening"
     bl_options = {'UNDO'}
 
     window_width: bpy.props.FloatProperty(name="Width", unit='LENGTH', precision=5, min=.001)
     window_height: bpy.props.FloatProperty(name="Height", unit='LENGTH', precision=5, min=.001)
     height_from_floor: bpy.props.FloatProperty(name="Height From Floor", unit='LENGTH', precision=5)
     offset: bpy.props.FloatProperty(name="Location X", unit='LENGTH', precision=5)
-    show_frame: bpy.props.BoolProperty(
-        name="Show 3D Window",
-        description="Add a simple frame and glass; turn off to keep just the wall opening",
-    )
+    show_frame: bpy.props.BoolProperty(name="Show 3D Window", description="Turn off to keep just the wall opening")
+    style: bpy.props.EnumProperty(name="Window Type", items=WINDOW_STYLES, default='PICTURE',
+                                  options={'SKIP_SAVE'})
+    division: bpy.props.EnumProperty(name="Pane Division", items=WINDOW_DIVISIONS, default='NONE',
+                                     options={'SKIP_SAVE'})
+    casing_profile: bpy.props.EnumProperty(name="Casing", items=window_casing.PROFILE_ITEMS, default='NONE',
+                                           options={'SKIP_SAVE'})
+    casing_width: bpy.props.FloatProperty(name="Casing Width", unit='LENGTH', default=.064, min=.005, max=.30)
+    casing_projection: bpy.props.FloatProperty(name="Projection", unit='LENGTH', default=.016, min=.001, max=.12)
 
     @classmethod
     def poll(cls, context):
-        obj = window_content.cage_for(context.object)
-        return bool(obj and obj.library is None and obj.override_library is None
-                    and hb_types.GeoNodeCage(obj).has_modifier())
+        obj = _window_cage(context.object)
+        return bool(obj and not obj.library and not obj.override_library and hb_types.GeoNodeCage(obj).has_modifier())
 
     def invoke(self, context, event):
-        obj = window_content.cage_for(context.object)
+        obj = _window_cage(context.object)
         cage = hb_types.GeoNodeCage(obj)
         self.window_width = cage.get_input('Dim X')
         self.window_height = cage.get_input('Dim Z')
         self.height_from_floor = obj.location.z
         self.offset = obj.location.x
         self.show_frame = bool(window_content.visual_for(obj))
-        return context.window_manager.invoke_props_dialog(self, width=340)
+        self.style = window_content.window_style(obj)
+        self.division = window_content.window_division(obj)
+        settings = window_casing.options(obj)
+        self.casing_profile = settings['profile']
+        self.casing_width = settings['width']
+        self.casing_projection = settings['projection']
+        return context.window_manager.invoke_props_dialog(self, width=390)
+
+    def check(self, context):
+        return True
 
     def execute(self, context):
-        obj = window_content.cage_for(context.object)
+        obj = _window_cage(context.object)
         cage = hb_types.GeoNodeCage(obj)
         is_set = self.properties.is_property_set
-        width = self.window_width if is_set('window_width') else cage.get_input('Dim X')
-        height = self.window_height if is_set('window_height') else cage.get_input('Dim Z')
+        old_width, old_height = (cage.get_input(k) for k in ('Dim X','Dim Z'))
+        width = self.window_width if is_set('window_width') else old_width
+        height = self.window_height if is_set('window_height') else old_height
         depth = cage.get_input('Dim Y')
         error = window_content.size_error(width, height, depth)
         if any(is_set(k) and not math.isfinite(getattr(self,k)) for k in ('offset','height_from_floor')):
@@ -1567,13 +1600,8 @@ class home_builder_doors_windows_OT_window_prompts(bpy.types.Operator):
         if error:
             self.report({'WARNING'}, error)
             return {'CANCELLED'}
+        old_loc = obj.location.copy()
         try:
-            if is_set('show_frame'):
-                selected_visual = context.object != obj
-                window_content.set_visual(obj, self.show_frame)
-                if selected_visual and not self.show_frame:
-                    obj.select_set(True)
-                    context.view_layer.objects.active = obj
             if is_set('window_width'):
                 cage.set_input('Dim X', width)
             if is_set('window_height'):
@@ -1583,7 +1611,31 @@ class home_builder_doors_windows_OT_window_prompts(bpy.types.Operator):
             if is_set('offset'):
                 obj.location.x = self.offset
             obj.update_tag()
+            context.view_layer.update()
+            update_visual = any(is_set(k) for k in ('show_frame','style','division'))
+            enabled = self.show_frame if is_set('show_frame') else bool(window_content.visual_for(obj))
+            if update_visual:
+                selected_visual = context.object != obj
+                window_content.set_visual(obj, enabled,
+                    style=self.style if is_set('style') else None,
+                    division=self.division if is_set('division') else None)
+                if selected_visual and not enabled:
+                    obj.select_set(True)
+                    context.view_layer.objects.active = obj
+            if is_set('casing_profile') or is_set('casing_width') or is_set('casing_projection'):
+                old_casing = window_casing.options(obj)
+                profile = self.casing_profile if is_set('casing_profile') else old_casing['profile']
+                window_casing.sync(obj, profile if enabled else 'NONE',
+                    self.casing_width if is_set('casing_width') else old_casing['width'],
+                    self.casing_projection if is_set('casing_projection') else old_casing['projection'],
+                    side=old_casing.get('side','BOTH'), context=context)
+            elif not enabled and update_visual:
+                window_casing.sync(obj, 'NONE', context=context)
         except (RuntimeError, ValueError, KeyError) as exc:
+            cage.set_input('Dim X', old_width)
+            cage.set_input('Dim Z', old_height)
+            obj.location = old_loc
+            obj.update_tag()
             self.report({'WARNING'}, str(exc))
             return {'CANCELLED'}
         return {'FINISHED'}
@@ -1594,6 +1646,15 @@ class home_builder_doors_windows_OT_window_prompts(bpy.types.Operator):
             layout.prop(self, name)
         layout.separator()
         layout.prop(self, 'show_frame')
+        if not self.show_frame:
+            return
+        layout.prop(self, 'style')
+        if self.style in {'PICTURE','AWNING'}:
+            layout.prop(self, 'division')
+        layout.prop(self, 'casing_profile')
+        if self.casing_profile != 'NONE':
+            layout.prop(self, 'casing_width')
+            layout.prop(self, 'casing_projection')
 
 
 def _shortcut_hinge(context):
@@ -1695,10 +1756,10 @@ class home_builder_doors_windows_OT_delete_door_window(bpy.types.Operator):
     def poll(cls, context):
         if not context.object:
             return False
-        return bool(native_doors.cage_for(context.object) or window_content.cage_for(context.object))
+        return bool(native_doors.cage_for(context.object) or _window_cage(context.object))
 
     def execute(self, context):
-        obj = native_doors.cage_for(context.object) or window_content.cage_for(context.object)
+        obj = native_doors.cage_for(context.object) or _window_cage(context.object)
         affected = finishes.opening_host_walls(context, (obj,))
         wall = obj.parent
         
