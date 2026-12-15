@@ -5,6 +5,7 @@ from bpy_extras.io_utils import ExportHelper
 from pathlib import Path
 
 from .. import paint_favorites
+from . import viewer_trim, viewer_doors
 
 def layouts(layer):
     found = {}
@@ -33,6 +34,12 @@ def semantic(name):
 class FZM_PG_viewer_layout(bpy.types.PropertyGroup):
     name: StringProperty()
     exposed: BoolProperty(name="Include")
+class FZM_PG_viewer_model_colour(bpy.types.PropertyGroup):
+    name: StringProperty()
+    hex_value: StringProperty()
+    exposed: BoolProperty(name="Include")
+
+
 class FZM_PG_viewer_prefs(bpy.types.PropertyGroup):
     layouts: CollectionProperty(type=FZM_PG_viewer_layout)
     primary: StringProperty(name="Default layout")
@@ -47,6 +54,10 @@ class FZM_PG_viewer_prefs(bpy.types.PropertyGroup):
         ('SELECTED', 'Only chosen objects', 'Capture specific objects selected in the model'),
     ], default='SUPPORTED')
     targets_json: StringProperty(options={'HIDDEN'})
+    baseboard_style: BoolProperty(name="Allow baseboard style changes")
+    door_style: BoolProperty(name="Allow door style changes")
+    casing_style: BoolProperty(name="Allow casing style changes")
+    model_colours: CollectionProperty(type=FZM_PG_viewer_model_colour)
     wall_enabled: BoolProperty(name="Approve wall colours")
     wall_hex: StringProperty(name="Custom colours",description="Separate #RRGGBB or Name=#RRGGBB entries with commas")
 
@@ -57,10 +68,50 @@ for _key, _code, _name, _hex in paint_favorites.FAVORITES:
     )
 
 
+def collect_model_colours(context):
+    """Read active paint slots on visible surfaces, not every stored datablock."""
+    favorite_hex={h for _,_,_,h in paint_favorites.FAVORITES}
+    dep=context.evaluated_depsgraph_get()
+    found={}
+    for obj in context.view_layer.objects:
+        if obj.type!='MESH' or not obj.visible_get(view_layer=context.view_layer):
+            continue
+        # Paint assigned by the Builder is tagged, including room-face overrides.
+        for slot in obj.evaluated_get(dep).material_slots:
+            material=slot.material
+            if not material: continue
+            values=material.get('fzm_paint_srgb')
+            if values and len(values)==3:
+                h='#'+''.join(f'{min(255,max(0,round(i*255))):02X}' for i in values)
+            elif (match:=re.match(r'^FZM Paint (#[0-9A-Fa-f]{6})(?:\.\d+)?$',material.name)):
+                h=match[1].upper()
+            else:
+                continue
+            tag=material.get('fzm_paint_code')
+            name=material.get('fzm_paint_name')
+            if h not in favorite_hex:
+                found.setdefault(h,' · '.join(v for v in (name,tag) if v) if name else h)
+    return found
+
+
+def refresh_model_colours(context, props):
+    old={v.hex_value:v.exposed for v in props.model_colours}
+    props.model_colours.clear()
+    for h,label in sorted(collect_model_colours(context).items()):
+        row=props.model_colours.add()
+        row.name=label
+        row.hex_value=h
+        row.exposed=old.get(h,False)
+
+
 def wall_choices(p):
     options = {row['hex']: row for key, *_ in paint_favorites.FAVORITES
                if getattr(p, 'wall_bm_' + key)
                for row in (paint_favorites.choice(key),)}
+    for row in p.model_colours:
+        if row.exposed and re.fullmatch(r'#[A-F0-9]{6}',row.hex_value):
+            options.setdefault(row.hex_value,{'id':'wall-'+row.hex_value[1:].lower(),
+                                             'label':row.name,'hex':row.hex_value})
     for raw in p.wall_hex.split(','):
         item = raw.strip()
         if not item:
@@ -98,6 +149,11 @@ def draft(context):
                 raise ValueError('Choose at least one fixture object, or use All compatible fixtures')
             scope={'scope':'selected','objects':chosen}
         result['finishTargets']=scope
+    style_groups=[{'category':c,'layouts':{}} for c,enabled in (
+        ('baseboard-style',p.baseboard_style),('door-style',p.door_style),('casing-style',p.casing_style),
+    ) if enabled]
+    if style_groups:
+        result['styleGroups']=style_groups
     if p.shower_round or p.shower_square:
         target=p.shower_target
         if not target or target.name not in context.scene.objects or not _shower_control(target):
@@ -133,6 +189,7 @@ class FZM_OT_prepare_viewer(bpy.types.Operator):
     bl_options={'REGISTER','UNDO'}
     def invoke(self, context, event):
         p=context.scene.fzm_viewer_prefs
+        refresh_model_colours(context,p)
         known={item.name for item in p.layouts}
         for name in layouts(context.view_layer):
             if name not in known: p.layouts.add().name=name
@@ -173,8 +230,18 @@ class FZM_OT_prepare_viewer(bpy.types.Operator):
             grid=walls.grid_flow(columns=2, even_columns=True, align=True)
             for key, code, name, _ in paint_favorites.FAVORITES:
                 grid.prop(p, 'wall_bm_' + key, text=name)
+            if p.model_colours:
+                from_model=walls.column(align=True)
+                from_model.label(text='Paint already used in the visible model')
+                for item in p.model_colours:
+                    from_model.prop(item,'exposed',text=item.name)
             walls.prop(p, 'wall_hex')
             walls.label(text='Example: #E6DED4, Warm Grey=#D7D4CE')
+        style=root.box()
+        style.label(text='Global style controls')
+        style.prop(p,'baseboard_style')
+        style.prop(p,'door_style')
+        style.prop(p,'casing_style')
         self.layout.label(text="Save the scene to keep selections; export the draft separately.")
     def execute(self,context):
         try: draft(context)
@@ -290,6 +357,12 @@ def export_package(context, destination):
                         raise RuntimeError('Could not export '+name)
                     if data.get('geometryTargets'):
                         _export_shower(context,base,data,item['id'])
+                    for style in data.get('styleGroups',[]):
+                        category=style['category']
+                        adapter=viewer_doors if category=='door-style' else viewer_trim
+                        result=adapter.export_group(context,base,category,item['id'])
+                        if result['sourceObjects'] and result['options']:
+                            style['layouts'][item['id']]=result
                 finally:
                     for obj,was_hidden in hidden: obj.hide_set(was_hidden,view_layer=layer)
                     layer.update()
@@ -298,6 +371,9 @@ def export_package(context, destination):
             layer.update()
         if data.get('geometryTargets') and not data['geometryTargets'][0]['layouts']:
             raise ValueError('The approved shower is hidden in every approved layout')
+        for style in data.get('styleGroups',[]):
+            if not style['layouts']:
+                raise ValueError('No compatible '+style['category']+' objects in the approved layouts')
         (base/'project.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         with zipfile.ZipFile(destination,'w',compression=zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(base.rglob('*')):
@@ -319,7 +395,7 @@ class FZM_OT_export_viewer_package(bpy.types.Operator,ExportHelper):
 def draw_buttons(panel, context):
     panel.layout.operator("fzm.prepare_viewer",icon='EXPORT')
     panel.layout.operator("fzm.export_viewer_package",icon='FILE')
-CLS=(FZM_PG_viewer_layout,FZM_PG_viewer_prefs,FZM_OT_prepare_viewer,FZM_OT_viewer_make_default,FZM_OT_viewer_capture_targets,FZM_OT_export_viewer_draft,FZM_OT_export_viewer_package)
+CLS=(FZM_PG_viewer_layout,FZM_PG_viewer_model_colour,FZM_PG_viewer_prefs,FZM_OT_prepare_viewer,FZM_OT_viewer_make_default,FZM_OT_viewer_capture_targets,FZM_OT_export_viewer_draft,FZM_OT_export_viewer_package)
 def register():
     for c in CLS: bpy.utils.register_class(c)
     bpy.types.Scene.fzm_viewer_prefs=PointerProperty(type=FZM_PG_viewer_prefs)

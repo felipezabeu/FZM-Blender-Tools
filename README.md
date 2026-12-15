@@ -120,3 +120,5 @@ Abra **FZM Builder → Layout Views → Prepare for Viewer**. Marque os layouts 
 A partir da 5.1.39, o preparador pode incluir **Matte Black** e trocar individualmente o modelo do chuveiro New Life (**Redondo** ou **Quadrado**). Marque apenas as variantes que quer oferecer. O modelo original continua disponível como referência.
 
 A partir da 5.1.40, **Paint Room Walls → Input → BM Favorites** oferece dez referências digitais da Benjamin Moore; **HEX**, **RGB** e as paletas importadas continuam disponíveis. Em **Prepare for Viewer → Approve wall colours**, marque as cores que o cliente poderá testar e adicione outras por HEX, com nome opcional (`Nome=#RRGGBB`). Nenhuma cor é liberada automaticamente.
+
+A partir da 5.1.41, **Prepare for Viewer** também apresenta as pinturas do Builder identificadas no modelo visível como opções não marcadas. Os controles globais de estilo de **rodapé**, **guarnição** e **porta** usam somente os perfis compatíveis já existentes e exportam as peças por layout sem modificar o projeto. Somente folhas de porta Builder v4 compatíveis entram no grupo de portas.
