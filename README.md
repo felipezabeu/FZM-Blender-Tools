@@ -93,6 +93,10 @@ Para migrar uma instalação anterior feita por ZIP, salve uma cópia do projeto
 - Desde a **5.1.34**, o feixe **Wide** abre a 180°. Em **Update Room Lights**, selecione **Wide** para aplicá-lo aos spots existentes. **Fit Trim to Ceiling** corrige o encaixe dos spots próximos a um teto do Builder. Desmarque para manter as alturas.
 - **Ceiling Fill** é um preenchimento opcional para a prévia, desligado por padrão. Em **Update Room Lights**, use **On** ou **Off** para comparar sem alterar a potência do spot.
 
+## Cromado compartilhado
+
+No projeto aberto, use **FZM Builder → Product Library → Shared Chrome → Apply / Update**. O Builder substitui o cromado das ferragens compatíveis da camada de visualização atual por um único material do projeto. Os controles do asset, o vidro, os outros acabamentos e os arquivos da biblioteca continuam intactos. Use **Restore Originals** para remover o ajuste, ou rode **Apply / Update** novamente depois de acrescentar ferragens ao projeto.
+
 ## Ferramentas arquivadas
 
 **FZM Niche AutoCut** e **FZM Vanity Controls** não são mais distribuídas pelo repositório de extensões. O código foi preservado em [archive/extensions](archive/extensions/README.md). Os nichos atuais do **Shower Area** e os controles das vanities atuais fazem parte dos próprios assets; use **Modifiers** no Blender.

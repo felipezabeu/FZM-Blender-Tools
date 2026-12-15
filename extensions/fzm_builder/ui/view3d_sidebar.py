@@ -640,6 +640,8 @@ class HOME_BUILDER_PT_product_library(bpy.types.Panel):
         scene = context.scene
         hb_scene = scene.home_builder
         
+        layout.operator("home_builder.shared_chrome", icon="MATERIAL")
+
         # Product type selector
         row = layout.row(align=True)
         row.scale_y = 1.5
