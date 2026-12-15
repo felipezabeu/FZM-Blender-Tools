@@ -4,6 +4,8 @@ from bpy.props import StringProperty, BoolProperty, CollectionProperty, PointerP
 from bpy_extras.io_utils import ExportHelper
 from pathlib import Path
 
+from .. import paint_favorites
+
 def layouts(layer):
     found = {}
     def visit(node):
@@ -46,7 +48,35 @@ class FZM_PG_viewer_prefs(bpy.types.PropertyGroup):
     ], default='SUPPORTED')
     targets_json: StringProperty(options={'HIDDEN'})
     wall_enabled: BoolProperty(name="Approve wall colours")
-    wall_hex: StringProperty(name="Colour hex codes",description="Comma-separated #RRGGBB values explicitly approved for walls")
+    wall_hex: StringProperty(name="Custom colours",description="Separate #RRGGBB or Name=#RRGGBB entries with commas")
+
+
+for _key, _code, _name, _hex in paint_favorites.FAVORITES:
+    FZM_PG_viewer_prefs.__annotations__['wall_bm_' + _key] = BoolProperty(
+        name=_name, description=f'{_code} · digital reference {_hex}', default=False,
+    )
+
+
+def wall_choices(p):
+    options = {row['hex']: row for key, *_ in paint_favorites.FAVORITES
+               if getattr(p, 'wall_bm_' + key)
+               for row in (paint_favorites.choice(key),)}
+    for raw in p.wall_hex.split(','):
+        item = raw.strip()
+        if not item:
+            continue
+        label, sep, value = item.rpartition('=')
+        value = value.strip().upper()
+        label = label.strip() if sep else value
+        if not re.fullmatch(r'#[A-F0-9]{6}', value) or not label or len(label) > 80:
+            raise ValueError('Enter custom colours as #RRGGBB or Name=#RRGGBB, separated by commas')
+        options.setdefault(value, {'id':'wall-'+value[1:].lower(), 'label':label, 'hex':value})
+    if not options:
+        raise ValueError('Select at least one wall colour or enter a custom HEX')
+    if len(options) > 24:
+        raise ValueError('Choose up to 24 wall colours per project')
+    return list(options.values())
+
 
 def draft(context):
     p=context.scene.fzm_viewer_prefs
@@ -58,10 +88,7 @@ def draft(context):
     approved_finishes=[{'id':i,'label':n} for i,n in finishes(context.scene) if switches[i]]
     options={'finish':approved_finishes} if approved_finishes else {}
     if p.wall_enabled:
-        values=[v.strip().upper() for v in p.wall_hex.split(',') if v.strip()]
-        if not values or not all(re.fullmatch(r'#[A-F0-9]{6}',v) for v in values):
-            raise ValueError('Enter approved wall colours as comma-separated #RRGGBB values')
-        options['wall-colour']=[{'id':'wall-'+v[1:].lower(),'label':v,'hex':v} for v in dict.fromkeys(values)]
+        options['wall-colour']=wall_choices(p)
     result={'schemaVersion':1,'status':'draft','defaultLayout':semantic(p.primary),'layouts':approved,'approved':options}
     if approved_finishes:
         scope={'scope':'compatible'}
@@ -140,7 +167,14 @@ class FZM_OT_prepare_viewer(bpy.types.Operator):
             shower.prop(p,'shower_round')
             shower.prop(p,'shower_square')
         root.prop(p,"wall_enabled")
-        if p.wall_enabled: root.prop(p,"wall_hex")
+        if p.wall_enabled:
+            walls=root.box()
+            walls.label(text='Benjamin Moore favorites')
+            grid=walls.grid_flow(columns=2, even_columns=True, align=True)
+            for key, code, name, _ in paint_favorites.FAVORITES:
+                grid.prop(p, 'wall_bm_' + key, text=name)
+            walls.prop(p, 'wall_hex')
+            walls.label(text='Example: #E6DED4, Warm Grey=#D7D4CE')
         self.layout.label(text="Save the scene to keep selections; export the draft separately.")
     def execute(self,context):
         try: draft(context)

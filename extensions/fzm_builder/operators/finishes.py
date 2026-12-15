@@ -11,7 +11,7 @@ from bpy_extras.io_utils import ImportHelper
 from mathutils import Vector
 from mathutils.geometry import intersect_line_line_2d
 
-from .. import hb_assets, hb_types, hb_utils, paint_palettes
+from .. import hb_assets, hb_types, hb_utils, paint_palettes, paint_favorites
 from . import baseboard_perimeter, door_units, room_paint, shower_trim, trim_profiles, wall_baseboard, trim_paint
 
 
@@ -111,6 +111,7 @@ PAINT_INPUTS = [
     ('HEX', 'HEX', 'Six-digit sRGB color'),
     ('RGB', 'RGB', 'sRGB color picker'),
     ('PALETTE', 'Palette', 'Look up an imported or shared palette by code or name'),
+    ('FAVORITES', 'BM Favorites', 'Choose a built-in Benjamin Moore digital reference'),
 ]
 
 
@@ -162,6 +163,8 @@ class FZM_OT_wall_paint(bpy.types.Operator):
     ], options={'SKIP_SAVE'})
     input_mode: bpy.props.EnumProperty(name='Input', items=PAINT_INPUTS)
     casing_input_mode: bpy.props.EnumProperty(name='Input', items=PAINT_INPUTS)
+    favorite_color: bpy.props.EnumProperty(name='Benjamin Moore', items=paint_favorites.ENUM_ITEMS, default='oc_65')
+    casing_favorite_color: bpy.props.EnumProperty(name='Benjamin Moore', items=paint_favorites.ENUM_ITEMS, default='oc_65')
     casing_hex_color: bpy.props.StringProperty(name='HEX', default='#FFFFFF')
     casing_rgb_color: bpy.props.FloatVectorProperty(
         name='RGB', size=3, min=0, max=1, subtype='COLOR_GAMMA', default=(1., 1., 1.),
@@ -198,7 +201,7 @@ class FZM_OT_wall_paint(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self, title=title)
 
     def check(self, context):
-        return self.target != 'WALLS' or self.input_mode == 'PALETTE'
+        return True
 
     def draw(self, context):
         if self.target == 'DOORS':
@@ -236,6 +239,10 @@ class FZM_OT_wall_paint(bpy.types.Operator):
         layout = self.layout if layout is None else layout
         input_mode = getattr(self, prefix + 'input_mode')
         layout.prop(self, prefix + 'input_mode', expand=True)
+        if input_mode == 'FAVORITES':
+            layout.prop(self, prefix + 'favorite_color')
+            layout.label(text='Digital approximation; verify physical paint with a sample.', icon='INFO')
+            return
         if input_mode != 'PALETTE':
             layout.prop(self, prefix + ('hex_color' if input_mode == 'HEX' else 'rgb_color'))
             return
@@ -270,6 +277,9 @@ class FZM_OT_wall_paint(bpy.types.Operator):
 
     def color_values(self, prefix=''):
         input_mode = getattr(self, prefix + 'input_mode')
+        if input_mode == 'FAVORITES':
+            swatch = paint_favorites.swatch(getattr(self, prefix + 'favorite_color'))
+            return swatch.rgb, swatch
         if input_mode == 'PALETTE':
             swatch = self.find_swatch(wall_paint_catalog(), prefix)
             return swatch.rgb, swatch
