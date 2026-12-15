@@ -93,9 +93,11 @@ Para migrar uma instalação anterior feita por ZIP, salve uma cópia do projeto
 - Desde a **5.1.34**, o feixe **Wide** abre a 180°. Em **Update Room Lights**, selecione **Wide** para aplicá-lo aos spots existentes. **Fit Trim to Ceiling** corrige o encaixe dos spots próximos a um teto do Builder. Desmarque para manter as alturas.
 - **Ceiling Fill** é um preenchimento opcional para a prévia. A partir da 5.1.36, spots novos começam em **6.000 lm** com **35%** de preenchimento. Em **Update Room Lights**, escolha **On** para ajustar a porcentagem, **Off** para tirar o preenchimento ou **Keep Existing** para preservar o nível atual. Os lúmens são uma escala aproximada para o render.
 
-## Cromado compartilhado
+## Luz exterior suave
 
-No projeto aberto, use **FZM Builder → Product Library → Shared Chrome → Apply / Update**. O Builder substitui o cromado das ferragens compatíveis da camada de visualização atual por um único material do projeto. Os controles do asset, o vidro, os outros acabamentos e os arquivos da biblioteca continuam intactos. Use **Restore Originals** para remover o ajuste, ou rode **Apply / Update** novamente depois de acrescentar ferragens ao projeto.
+Em **Room Layout → Lighting → Setup World Lighting**, escolha **Soft Daylight** e ajuste **Intensity**. A luz exterior funciona sem uma foto de fundo e não mexe nas luminárias do cômodo. **Remove Soft Daylight** recupera o ambiente e o fundo que estavam ativos antes do ajuste. As opções **HDRI Environment** e **Sky Texture** continuam disponíveis.
+
+O cromado polido dos assets da biblioteca foi padronizado na origem. Os ajustes de cromado já aplicados a projetos antigos continuam salvos no projeto.
 
 ## Ferramentas arquivadas
 

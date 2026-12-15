@@ -80,7 +80,7 @@ class HOME_BUILDER_OT_shared_chrome(bpy.types.Operator):
     bl_idname = 'home_builder.shared_chrome'
     bl_label = 'Shared Chrome'
     bl_description = 'Use one adjustable chrome material for supported Builder fixtures in this project'
-    bl_options = {'REGISTER', 'UNDO'}
+    bl_options = {'INTERNAL', 'UNDO'}
 
     action: EnumProperty(name='Action', items=[
         ('APPLY', 'Apply / Update', 'Use a single, brighter chrome on supported fixtures'),

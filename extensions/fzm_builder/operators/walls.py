@@ -14,7 +14,7 @@ from .divide_wall import FZM_OT_divide_wall
 from .floor_outline import FZM_OT_update_floor_outline
 from .floor_finish import FZM_OT_floor_finish
 from .floor_tiles import FZM_OT_floor_tile_layout
-from . import room_lights
+from . import room_lights, world_lighting
 from .shower_area import FZM_OT_shower_area
 from .wall_divider import FZM_OT_wall_divider, FZM_OT_pick_wall_divider
 from .shower_fixtures import FZM_OT_shower_fixture
@@ -2634,16 +2634,23 @@ class home_builder_walls_OT_update_wall_miters(bpy.types.Operator):
 class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
     bl_idname = "home_builder_walls.setup_world_lighting"
     bl_label = "Setup World Lighting"
-    bl_description = "Setup world environment lighting using HDRI or Sky texture"
+    bl_description = "Set up soft exterior daylight or choose an advanced environment"
     bl_options = {'REGISTER', 'UNDO'}
     
     lighting_type: bpy.props.EnumProperty(
         name="Lighting Type",
         items=[
+            ('SOFT', 'Soft Daylight', 'Soft light from outside, without a background image'),
             ('HDRI', 'HDRI Environment', 'Use an HDRI image for environment lighting'),
             ('SKY', 'Sky Texture', 'Use a procedural sky texture'),
+            ('RESTORE', 'Remove Soft Daylight', 'Restore the previous world and background'),
         ],
-        default='HDRI'
+        default='SOFT', options={'SKIP_SAVE'}
+    )
+
+    daylight_strength: bpy.props.FloatProperty(
+        name='Intensity', description='Brightness of the exterior daylight and ambient fill',
+        default=1.0, min=0., max=5., soft_max=2., options={'SKIP_SAVE'},
     )  # type: ignore
     
     hdri_choice: bpy.props.EnumProperty(
@@ -2725,10 +2732,7 @@ class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
 
     def setup_hdri(self, context):
         """Setup HDRI environment lighting"""
-        world = context.scene.world
-        if not world:
-            world = bpy.data.worlds.new("World")
-            context.scene.world = world
+        world = bpy.data.worlds.new("FZM | World Environment")
         
         world.use_nodes = True
         nodes = world.node_tree.nodes
@@ -2761,6 +2765,7 @@ class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
             img = bpy.data.images.load(hdri_path, check_existing=True)
             env_tex.image = img
         else:
+            bpy.data.worlds.remove(world)
             self.report({'WARNING'}, f"HDRI file not found: {hdri_path}")
             return False
         
@@ -2770,14 +2775,13 @@ class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
         links.new(env_tex.outputs['Color'], background.inputs['Color'])
         links.new(background.outputs['Background'], output.inputs['Surface'])
         
+        world_lighting.restore(context.scene)
+        context.scene.world = world
         return True
 
     def setup_sky(self, context):
         """Setup procedural sky texture"""
-        world = context.scene.world
-        if not world:
-            world = bpy.data.worlds.new("World")
-            context.scene.world = world
+        world = bpy.data.worlds.new("FZM | World Environment")
         
         world.use_nodes = True
         nodes = world.node_tree.nodes
@@ -2804,20 +2808,28 @@ class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
         links.new(sky_tex.outputs['Color'], background.inputs['Color'])
         links.new(background.outputs['Background'], output.inputs['Surface'])
         
+        world_lighting.restore(context.scene)
+        context.scene.world = world
         return True
 
     def invoke(self, context, event):
+        self.daylight_strength = context.scene.get(world_lighting.STRENGTH, 1.)
         wm = context.window_manager
         return wm.invoke_props_dialog(self, width=350)
 
     def draw(self, context):
         layout = self.layout
         
-        layout.prop(self, "lighting_type", expand=True)
+        layout.prop(self, "lighting_type")
         
         layout.separator()
         
-        if self.lighting_type == 'HDRI':
+        if self.lighting_type == 'SOFT':
+            layout.prop(self, 'daylight_strength')
+            layout.label(text="No background image. Room lights stay unchanged.")
+        elif self.lighting_type == 'RESTORE':
+            layout.label(text="Restore the lighting and background from before Soft Daylight.")
+        elif self.lighting_type == 'HDRI':
             box = layout.box()
             box.label(text="HDRI Settings", icon='WORLD')
             col = box.column(align=True)
@@ -2834,7 +2846,14 @@ class home_builder_walls_OT_setup_world_lighting(bpy.types.Operator):
             col.prop(self, "sky_strength")
 
     def execute(self, context):
-        if self.lighting_type == 'HDRI':
+        if self.lighting_type == 'SOFT':
+            world_lighting.enable(context.scene, self.daylight_strength)
+            self.report({'INFO'}, "Soft Daylight applied")
+        elif self.lighting_type == 'RESTORE':
+            if not world_lighting.restore(context.scene):
+                self.report({'INFO'}, "Soft Daylight is not active")
+                return {'CANCELLED'}
+        elif self.lighting_type == 'HDRI':
             if self.setup_hdri(context):
                 self.report({'INFO'}, f"Setup HDRI environment: {self.hdri_choice}")
             else:

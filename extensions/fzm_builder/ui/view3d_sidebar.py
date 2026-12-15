@@ -29,16 +29,6 @@ class HOME_BUILDER_PT_hidden_header(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
 
-        # Check if Object Color Type is enabled in the viewport shading
-        if context.space_data.shading.color_type != 'OBJECT':
-            box = layout.box()
-            row = box.row()
-            row.alert = True
-            row.label(text="Object Color Type is not enabled!", icon='ERROR')
-            box.label(text="Colors will not display correctly.", icon='BLANK1')
-            box.operator("home_builder.set_recommended_settings",
-                        text="Open Recommended Settings", icon='PREFERENCES')
-
         in_layout_view = context.scene.get('IS_LAYOUT_VIEW')
         in_detail_view = context.scene.get('IS_DETAIL_VIEW')
         
@@ -640,8 +630,6 @@ class HOME_BUILDER_PT_product_library(bpy.types.Panel):
         scene = context.scene
         hb_scene = scene.home_builder
         
-        layout.operator("home_builder.shared_chrome", icon="MATERIAL")
-
         # Product type selector
         row = layout.row(align=True)
         row.scale_y = 1.5
