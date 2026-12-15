@@ -2212,20 +2212,25 @@ def _room_grid(lower, upper, spacing, offset):
     return [(x, y) for x in axis(0) for y in axis(1)]
 
 
-def _light_advanced(layout, operator, *, adding=False):
-    layout.prop(operator, 'advanced')
-    if operator.advanced:
-        col = layout.column(align=True)
-        col.prop(operator, 'light_power')
-        col.prop(operator, 'light_radius')
-        col.label(text="Blender render power, not fixture wattage.")
-        if adding and operator.fixture_type == room_lights.POINT:
-            col.prop(operator, 'ceiling_offset')
+_LIGHT_TEMP_KEEP = [('KEEP', 'Keep Existing', 'Preserve the color of each selected light')]
+_LIGHT_BEAM_KEEP = [('KEEP', 'Keep Existing', 'Preserve the beam of each selected spot')]
 
 
-def _draw_pot_reference(layout):
-    layout.label(text="Typical 4-inch LED: about 650 lm.")
-    layout.label(text="Blender preset starts at 12 W; adjust for exposure.")
+def _draw_simple_light_settings(box, operator, *, updating=False):
+    mode = operator.fixture_type
+    box.prop(operator, 'color_preset')
+    if mode == room_lights.POINT:
+        box.prop(operator, 'light_power', text='Render Power')
+        if not updating:
+            box.prop(operator, 'ceiling_offset')
+        return
+    if updating:
+        box.prop(operator, 'change_output')
+    if not updating or operator.change_output:
+        box.prop(operator, 'brightness_lumens')
+        box.label(text='Approximate visual output, not electrical watts.')
+    if mode in (room_lights.POT, 'KEEP'):
+        box.prop(operator, 'beam_preset')
 
 
 class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
@@ -2261,21 +2266,26 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
         default=.0254, min=0., max=.3, unit='LENGTH',
     )
 
-    def _preset_values(self):
-        if self.fixture_type == room_lights.POT:
-            self.light_power, self.light_radius = room_lights.POT_POWER, room_lights.POT_RADIUS
-        else:
-            self.light_power, self.light_radius = room_lights.POINT_POWER, room_lights.POINT_RADIUS
+    color_preset: bpy.props.EnumProperty(name='Color Temperature', items=room_lights.TEMPERATURES, default='3000')
+    brightness_lumens: bpy.props.IntProperty(
+        name='Brightness (lm)', description='Approximate LED light output, as on the package',
+        default=800, min=0, max=10000, step=50,
+    )
+    beam_preset: bpy.props.EnumProperty(name='Beam', items=room_lights.BEAM_ITEMS, default='WIDE')
 
     def invoke(self, context, event):
         self._last_added_type = self.fixture_type
-        if not (self.properties.is_property_set('light_power') or self.properties.is_property_set('light_radius')):
-            self._preset_values()
-        return context.window_manager.invoke_props_dialog(self, width=405)
+        if not self.properties.is_property_set('brightness_lumens'):
+            self.brightness_lumens = room_lights.NOMINAL_LUMENS.get(self.fixture_type, 800)
+        if self.fixture_type == room_lights.POINT and not self.properties.is_property_set('light_power'):
+            self.light_power = room_lights.POINT_POWER
+        return context.window_manager.invoke_props_dialog(self, width=420)
 
     def check(self, context):
         if self.fixture_type != getattr(self, '_last_added_type', self.fixture_type):
-            self._preset_values()
+            self.brightness_lumens = room_lights.NOMINAL_LUMENS.get(self.fixture_type, 800)
+            if self.fixture_type == room_lights.POINT:
+                self.light_power = room_lights.POINT_POWER
             self._last_added_type = self.fixture_type
         return True
 
@@ -2283,10 +2293,7 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
         layout = self.layout
         box = layout.box()
         box.prop(self, 'fixture_type')
-        box.prop(self, 'light_temperature')
-        if self.fixture_type == room_lights.POT:
-            _draw_pot_reference(box)
-        _light_advanced(box, self, adding=True)
+        _draw_simple_light_settings(box, self)
         box = layout.box()
         box.label(text="Light Placement", icon='LIGHT')
         col = box.column(align=True)
@@ -2344,12 +2351,18 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
         if not positions:
             self.report({'WARNING'}, "No ceiling or room area found for light placement.")
             return {'CANCELLED'}
-        pot = self.fixture_type == room_lights.POT
-        allow_advanced = self.advanced or not hasattr(self, '_last_added_type')
-        power = (self.light_power if allow_advanced and self.properties.is_property_set('light_power')
-                 else room_lights.POT_POWER if pot else room_lights.POINT_POWER)
-        radius = (self.light_radius if allow_advanced and self.properties.is_property_set('light_radius')
-                  else room_lights.POT_RADIUS if pot else room_lights.POINT_RADIUS)
+        kind = self.fixture_type
+        is_pot = kind == room_lights.POT
+        raw_power = self.properties.is_property_set('light_power')
+        power = self.light_power if raw_power else room_lights.POINT_POWER
+        radius = self.light_radius if self.properties.is_property_set('light_radius') else (
+            room_lights.POT_RADIUS if is_pot else room_lights.POINT_RADIUS)
+        temperature = (self.light_temperature if self.properties.is_property_set('light_temperature')
+                       else int(self.color_preset))
+        lumens = None
+        if kind in room_lights.NOMINAL_LUMENS and not raw_power:
+            lumens = (self.brightness_lumens if self.properties.is_property_set('brightness_lumens')
+                      else room_lights.NOMINAL_LUMENS[kind])
         # De-duplicate only coincident placements within this operation. Rooms
         # or ceilings at different elevations can still get their own grids.
         seen = set()
@@ -2359,8 +2372,8 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
             if point_key in seen:
                 continue
             seen.add(point_key)
-            room_lights.create(context.scene, position, self.fixture_type, self.light_temperature,
-                               power, radius, self.ceiling_offset)
+            room_lights.create(context.scene, position, kind, temperature, power, radius,
+                               self.ceiling_offset, lumens=lumens, beam=self.beam_preset)
             counter += 1
         self.report({'INFO'}, f"Created {counter} room light(s)")
         return {'FINISHED'}
@@ -2437,6 +2450,20 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
         default=room_lights.POT_RADIUS, min=0., max=1., unit='LENGTH',
     )
 
+    color_preset: bpy.props.EnumProperty(
+        name='Color Temperature', items=_LIGHT_TEMP_KEEP + room_lights.TEMPERATURES, default='KEEP',
+        options={'SKIP_SAVE'},
+    )
+    change_output: bpy.props.BoolProperty(name='Set Brightness', options={'SKIP_SAVE'})
+    brightness_lumens: bpy.props.IntProperty(
+        name='Brightness (lm)', description='Approximate LED light output, as on the package',
+        default=800, min=0, max=10000, step=50,
+    )
+    beam_preset: bpy.props.EnumProperty(
+        name='Spot Beam', items=_LIGHT_BEAM_KEEP + room_lights.BEAM_ITEMS, default='KEEP',
+        options={'SKIP_SAVE'},
+    )
+
     def invoke(self, context, event):
         if not self.properties.is_property_set('scope'):
             self.scope = 'SELECTED' if room_lights.selected(context) else 'ALL'
@@ -2446,53 +2473,45 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
             return {'CANCELLED'}
         active = room_lights.light_from(context.active_object)
         first = active if active in light_objects else light_objects[0]
-        self.light_temperature = room_lights.temperature_for(first)
-        self.light_power = first.data.energy
-        self.light_radius = getattr(first.data, 'shadow_soft_size', room_lights.POINT_RADIUS)
-        # For an explicit conversion, initialize advanced values to the new
-        # preset until the user edits them; ordinary updates show old values.
+        self.brightness_lumens = int(first.get(room_lights.LIGHT_LUMENS,
+                                             room_lights.NOMINAL_LUMENS.get(first.get(room_lights.LIGHT_KIND), 800)))
         self._previous_type = self.fixture_type
-        return context.window_manager.invoke_props_dialog(self, width=405)
+        return context.window_manager.invoke_props_dialog(self, width=420)
 
     def check(self, context):
         if self.fixture_type != getattr(self, '_previous_type', self.fixture_type):
-            if self.fixture_type == room_lights.POT:
-                self.light_power = room_lights.POT_POWER
-                self.light_radius = room_lights.POT_RADIUS
-            elif self.fixture_type == room_lights.POINT:
+            if self.fixture_type == room_lights.POINT:
                 self.light_power = room_lights.POINT_POWER
-                self.light_radius = room_lights.POINT_RADIUS
+            if self.fixture_type in room_lights.NOMINAL_LUMENS:
+                self.brightness_lumens = room_lights.NOMINAL_LUMENS[self.fixture_type]
             self._previous_type = self.fixture_type
         return True
 
     def draw(self, context):
-        layout = self.layout
-        box = layout.box()
+        box = self.layout.box()
         box.prop(self, 'scope')
         box.prop(self, 'fixture_type')
-        box.prop(self, 'light_temperature')
-        if self.fixture_type == room_lights.POT:
-            _draw_pot_reference(box)
-        _light_advanced(box, self)
+        _draw_simple_light_settings(box, self, updating=True)
 
     def execute(self, context):
         lights = room_lights.targets(context, self.scope)
         if not lights:
             self.report({'WARNING'}, "No room lights in the chosen scope")
             return {'CANCELLED'}
-        power = self.light_power if self.advanced or self.properties.is_property_set('light_power') else None
-        radius = self.light_radius if self.advanced or self.properties.is_property_set('light_radius') else None
-        # GUI initialization sets advanced values for display. Do not apply
-        # them unless requested; preserve the settings of each selected light.
-        if hasattr(self, '_previous_type') and not self.advanced:
-            power = radius = None
-        temperature = self.light_temperature if self.properties.is_property_set('light_temperature') else None
-        converting = self.fixture_type == room_lights.POT and any(not room_lights.is_pot(o) for o in lights)
+        power = self.light_power if self.properties.is_property_set('light_power') else None
+        radius = self.light_radius if self.properties.is_property_set('light_radius') else None
+        temperature = (int(self.color_preset) if self.color_preset != 'KEEP' else
+                       self.light_temperature if self.properties.is_property_set('light_temperature') else None)
+        lumens = self.brightness_lumens if (self.change_output or
+                  not hasattr(self, '_previous_type') and self.properties.is_property_set('brightness_lumens')) else None
+        beam = self.beam_preset if self.beam_preset != 'KEEP' else None
+        converting = self.fixture_type in room_lights.NOMINAL_LUMENS
         if converting:
             context.view_layer.update()
         ceilings = room_lights.sample_ceilings(context) if converting else []
         for obj in lights:
-            room_lights.update(context.scene, obj, self.fixture_type, temperature, power, radius, ceilings)
+            room_lights.update(context.scene, obj, self.fixture_type, temperature, power, radius, ceilings,
+                               lumens=lumens, beam=beam)
         self.report({'INFO'}, f"Updated {len(lights)} room light(s)")
         return {'FINISHED'}
 

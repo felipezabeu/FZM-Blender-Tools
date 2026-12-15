@@ -516,7 +516,7 @@ class HOME_BUILDER_PT_room_layout_lighting(bpy.types.Panel):
             box = layout.box()
             row = box.row()
             row.label(text=f"Room Lights: {len(lights)}", icon='OUTLINER_OB_LIGHT')
-            box.label(text="Select a fixture or its trim to edit just that light.")
+            box.label(text="Select the light line to move or edit the whole fixture.")
             col = box.column(align=True)
             col.scale_y = 1.2
             col.operator("home_builder_walls.update_room_lights", text="Update Room Lights", icon='PREFERENCES')

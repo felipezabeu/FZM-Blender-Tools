@@ -13,9 +13,27 @@ POT_SHIFT = 'FZM_ROOM_LIGHT_POT_SHIFT'
 LEGACY_OFFSET = 'FZM_ROOM_LIGHT_CEILING_OFFSET'
 POT = 'POT_4'
 POINT = 'POINT'
+SURFACE = 'SURFACE_DISK'
+PART_KIND = 'FZM_ROOM_LIGHT_PART_KIND'
+SHADOW_FILTER = 'FZM_ROOM_LIGHT_SHADOW_FILTER'
+ORIGINAL_BLOCKERS = 'FZM_ROOM_LIGHT_ORIGINAL_BLOCKERS'
+LIGHT_LUMENS = 'FZM_ROOM_LIGHT_NOMINAL_LUMENS'
+LIGHT_BEAM = 'FZM_ROOM_LIGHT_BEAM'
+TEMPERATURES = [(str(k), f'{k} K', '') for k in (2700, 3000, 3500, 4000, 5000, 6000)]
+BEAM_ITEMS = [
+    ('WIDE', 'Wide', 'Broad room lighting with a soft edge'),
+    ('MEDIUM', 'Medium', 'General accent lighting'),
+    ('NARROW', 'Narrow', 'Focused accent lighting'),
+]
+_BEAMS = {'WIDE': (110., .72), 'MEDIUM': (75., .63), 'NARROW': (45., .50)}
+NOMINAL_LUMENS = {POT: 800, SURFACE: 1600}
+SURFACE_DROP = .040
+SURFACE_SIZE = .280
+
 
 PRESETS = [
     (POT, '4″ Recessed Pot Light', 'Downward spot with visible 4-inch trim and lens'),
+    (SURFACE, 'Round Flush Mount', 'Flat, round ceiling fixture with diffused downward light'),
     (POINT, 'Custom Point', 'Omnidirectional Blender point light with no fixture mesh'),
 ]
 POT_POWER = 12.0
@@ -71,6 +89,8 @@ def kelvin_to_rgb(temperature):
 def temperature_for(obj):
     # Existing files had RGB only. If the color was manually changed and is
     # not near our Kelvin curve, avoid guessing an unusual default.
+    if getattr(obj.data, 'use_temperature', False):
+        return float(obj.data.temperature)
     if LIGHT_TEMP in obj:
         return float(obj[LIGHT_TEMP])
     actual = tuple(obj.data.color)
@@ -100,9 +120,9 @@ def _fixture_material(label, rgb, roughness, emission=0.):
 
 
 def _fixture_mesh():
-    name = 'FZM 4-inch Pot Light Trim and Lens'
+    name = 'FZM 4-inch Pot Light Trim and Passive Lens'
     mesh = bpy.data.meshes.get(name)
-    if mesh and mesh.get(FIXTURE_MESH) == 1:
+    if mesh and mesh.get(PART_KIND) == POT:
         return mesh
 
     # Nominal 4″ opening; the flange is wider so it covers the edge of the cut.
@@ -125,21 +145,101 @@ def _fixture_mesh():
 
     mesh = bpy.data.meshes.new(name)
     mesh[FIXTURE_MESH] = 1
+    mesh[PART_KIND] = POT
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(_fixture_material('Trim', (.82, .81, .77), .32))
     mesh.materials.append(_fixture_material('Recess', (.19, .18, .16), .55))
-    mesh.materials.append(_fixture_material('Frosted Lens', (.84, .83, .79), .38, 1.25))
+    mesh.materials.append(_fixture_material('Frosted Passive Lens', (.84, .83, .79), .38))
     for polygon, slot in zip(mesh.polygons, slots):
         polygon.material_index = slot
     mesh.update()
     return mesh
 
 
+def _surface_mesh():
+    name = 'FZM Round Flush Mount | Body and Diffuser'
+    mesh = bpy.data.meshes.get(name)
+    if mesh and mesh.get(PART_KIND) == SURFACE:
+        return mesh
+    count = 48
+    profile = ((.160, -.0004), (.160, -.019), (.153, -.028), (.143, -.034))
+    verts = [(radius * math.cos(math.tau * i / count),
+              radius * math.sin(math.tau * i / count), z)
+             for radius, z in profile for i in range(count)]
+    faces = []
+    for r in range(len(profile) - 1):
+        for i in range(count):
+            j = (i + 1) % count
+            faces.append((r * count + j, r * count + i,
+                          (r + 1) * count + i, (r + 1) * count + j))
+    faces.append(tuple(reversed(range((len(profile) - 1) * count, len(profile) * count))))
+    mesh = bpy.data.meshes.new(name)
+    mesh[PART_KIND] = SURFACE
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(_fixture_material('Flush Mount Body', (.76, .75, .72), .38))
+    mesh.materials.append(_fixture_material('Flush Mount Diffuser', (.84, .83, .80), .55))
+    mesh.polygons[-1].material_index = 1
+    mesh.update()
+    return mesh
+
+
+def _kind(obj):
+    if is_pot(obj):
+        return POT
+    if obj.get(LIGHT_KIND) == SURFACE and obj.data.type == 'AREA':
+        return SURFACE
+    return POINT
+
+
+def _drop(kind):
+    return {POT: POT_DROP, SURFACE: SURFACE_DROP}.get(kind, 0.)
+
+
+def lumen_render_power(lumens):
+    # Modeling preset anchored to the existing Builder 650 lm reference.
+    # This is neither electrical wattage nor photometric certification.
+    return max(0., float(lumens)) * (POT_POWER / 650.)
+
+
 def _managed_parts(light):
     return [obj for obj in light.children if obj.type == 'MESH' and obj.get(FIXTURE_MESH)]
 
 
+def _protect_emitter(light, part):
+    # Only the body of this fixture is excluded from its own shadow map.
+    # Walls, furniture, and other fixtures retain their ordinary shadows.
+    link = light.light_linking
+    group = link.blocker_collection
+    if not group or not group.get(SHADOW_FILTER) or group.users > 1:
+        existing = light.get(ORIGINAL_BLOCKERS) if group and group.get(SHADOW_FILTER) else group
+        if existing:
+            light[ORIGINAL_BLOCKERS] = existing
+            group = existing.copy()
+            group.name = f'{light.name} | Trim Shadow Filter'
+        else:
+            group = bpy.data.collections.new(f'{light.name} | Trim Shadow Filter')
+        group[SHADOW_FILTER] = True
+        link.blocker_collection = group
+    if part.name not in group.objects:
+        group.objects.link(part)
+    for linked, entry in zip(group.objects, group.collection_objects):
+        if linked == part:
+            entry.light_linking.link_state = 'EXCLUDE'
+            break
+
+
+def _clear_shadow_filter(light):
+    group = light.light_linking.blocker_collection
+    if group and group.get(SHADOW_FILTER):
+        light.light_linking.blocker_collection = light.get(ORIGINAL_BLOCKERS)
+        if ORIGINAL_BLOCKERS in light:
+            del light[ORIGINAL_BLOCKERS]
+        if group.users == 0:
+            bpy.data.collections.remove(group)
+
+
 def remove_fixture(light):
+    _clear_shadow_filter(light)
     for obj in _managed_parts(light):
         mesh = obj.data
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -147,17 +247,47 @@ def remove_fixture(light):
             bpy.data.meshes.remove(mesh)
 
 
-def ensure_fixture(light, collection):
-    parts = _managed_parts(light)
-    if parts:
-        return parts[0]
-    obj = bpy.data.objects.new('4-inch Pot Light | Trim and Lens', _fixture_mesh())
-    collection.objects.link(obj)
-    obj[FIXTURE_MESH] = True
-    obj.parent = light
-    obj.location.z = POT_DROP
-    obj.color = (.9, .88, .83, 1.)
-    return obj
+def ensure_fixture(light, collection, kind=POT):
+    part = next((obj for obj in _managed_parts(light)
+                 if obj.get(PART_KIND, POT) == kind), None)
+    if (part and kind == POT and not part.data.library and part.data.get(FIXTURE_MESH) == 1
+            and part.data.get(PART_KIND) != POT):
+        # Update a previously generated, emissive Builder lens without moving
+        # its fixture. An original/custom mesh with no Builder tag is untouched.
+        old_mesh = part.data
+        part.data = _fixture_mesh()
+        if old_mesh.users == 0:
+            bpy.data.meshes.remove(old_mesh)
+    if part is None:
+        remove_fixture(light)
+        label, mesh = (('4-inch Pot Light | Trim and Lens', _fixture_mesh()) if kind == POT
+                       else ('Round Flush Mount | Body and Diffuser', _surface_mesh()))
+        part = bpy.data.objects.new(label, mesh)
+        collection.objects.link(part)
+        part[FIXTURE_MESH] = True
+        part[PART_KIND] = kind
+        part.parent = light
+        part.location.z = _drop(kind)
+        part.color = (.9, .88, .83, 1.)
+        _protect_emitter(light, part)
+    # Existing trim already follows its parent. Do not reset saved local offsets.
+    # Hide only the second selection target, not the viewport or render geometry.
+    if bpy.context.view_layer and part.name in bpy.context.view_layer.objects:
+        part.select_set(False)
+    part.hide_select = True
+    return part
+
+
+def protect_saved_fixtures(objects):
+    # Old scenes keep all transforms and light settings. Only the second
+    # viewport selection target is removed for an existing managed pair.
+    layer = bpy.context.view_layer
+    for part in objects:
+        if (part.type == 'MESH' and part.get(FIXTURE_MESH)
+                and not (part.library or part.override_library) and is_light(part.parent)):
+            if layer and part.name in layer.objects:
+                part.select_set(False)
+            part.hide_select = True
 
 
 def _collection(scene):
@@ -170,29 +300,50 @@ def _collection(scene):
     return collection
 
 
-def _apply_values(obj, temperature, power=None, radius=None):
+def _apply_values(obj, temperature, power=None, radius=None, *, lumens=None, beam=None):
     data = obj.data
-    if data.users > 1 and (temperature is not None or power is not None or radius is not None):
+    if data.users > 1 and any(v is not None for v in (temperature, power, radius, lumens, beam)):
         data = obj.data = data.copy()
     if temperature is not None:
         obj[LIGHT_TEMP] = temperature
-        data.color = kelvin_to_rgb(temperature)
-    if power is not None:
+        if hasattr(data, 'use_temperature'):
+            data.color = (1., 1., 1.)
+            data.use_temperature = True
+            data.temperature = temperature
+        else:
+            data.color = kelvin_to_rgb(temperature)
+    if lumens is not None:
+        obj[LIGHT_LUMENS] = int(lumens)
+        data.energy = lumen_render_power(lumens)
+    elif power is not None:
         data.energy = power
+        if LIGHT_LUMENS in obj:
+            del obj[LIGHT_LUMENS]
     if radius is not None and hasattr(data, 'shadow_soft_size'):
         data.shadow_soft_size = radius
+    if beam in _BEAMS and data.type == 'SPOT':
+        degrees, feather = _BEAMS[beam]
+        obj[LIGHT_BEAM] = beam
+        data.spot_size = math.radians(degrees)
+        data.spot_blend = feather
 
 
-def _spot_settings(data):
-    # Blender Spot aims along -Z at zero rotation and spill fades at the edge.
-    data.spot_size = math.radians(85.)
-    data.spot_blend = .47
+
+def _new_data(kind):
+    label, light_type = {POT: ('4-inch Pot Light', 'SPOT'),
+                         SURFACE: ('Round Flush Mount', 'AREA'),
+                         POINT: ('Room Light', 'POINT')}[kind]
+    data = bpy.data.lights.new(label, light_type)
+    if kind == SURFACE:
+        data.shape = 'DISK'
+        data.size = SURFACE_SIZE
+    if hasattr(data, 'normalize'):
+        data.normalize = True
+    return data
 
 
-def create(scene, at, kind, temperature, power, radius, offset):
-    pot = kind == POT
-    data = bpy.data.lights.new('4-inch Pot Light' if pot else 'Room Light',
-                               type='SPOT' if pot else 'POINT')
+def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, beam='WIDE'):
+    data = _new_data(kind)
     obj = bpy.data.objects.new(data.name, data)
     col = _collection(scene)
     col.objects.link(obj)
@@ -200,14 +351,14 @@ def create(scene, at, kind, temperature, power, radius, offset):
     obj[ROOM_LIGHT] = True
     obj[LIGHT_KIND] = kind
     obj[LEGACY_OFFSET] = offset
-    if pot:
-        _spot_settings(data)
-        obj.location.z -= POT_DROP
-        obj[POT_SHIFT] = offset - POT_DROP
-        ensure_fixture(obj, col)
+    drop = _drop(kind)
+    if drop:
+        obj.location.z -= drop
+        obj[POT_SHIFT] = offset - drop
+        ensure_fixture(obj, col, kind)
     else:
         obj.location.z -= offset
-    _apply_values(obj, temperature, power, radius)
+    _apply_values(obj, temperature, power, radius, lumens=lumens, beam=beam)
     return obj
 
 
@@ -252,46 +403,51 @@ def nearby_ceiling(ceilings, world):
     return min(options, key=lambda z: abs(z - world.z)) if options else None
 
 
-def update(scene, obj, mode, temperature, power, radius, ceilings):
-    converting_to_pot = mode == POT and not is_pot(obj)
-    converting_to_point = mode == POINT and (obj.data.type != 'POINT' or _managed_parts(obj))
-    if converting_to_pot or converting_to_point:
+def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=None, beam=None):
+    old_kind = _kind(obj)
+    if mode != 'KEEP' and mode != old_kind:
         old = obj.data
-        pot = converting_to_pot
-        replacement = bpy.data.lights.new('4-inch Pot Light' if pot else 'Room Light',
-                                          type='SPOT' if pot else 'POINT')
+        replacement = _new_data(mode)
         replacement.color = old.color
+        if getattr(old, 'use_temperature', False):
+            replacement.use_temperature = True
+            replacement.temperature = old.temperature
+        old_drop, new_drop = _drop(old_kind), _drop(mode)
         world = obj.matrix_world.copy()
-        if pot:
-            _spot_settings(replacement)
-            z = nearby_ceiling(ceilings, world.translation)
+        old_z = world.translation.z
+        if new_drop:
+            z = old_z + old_drop if old_drop else nearby_ceiling(ceilings, world.translation)
             if z is None:
-                z = world.translation.z + float(obj.get(LEGACY_OFFSET, .0254))
-            delta = z - POT_DROP - world.translation.z
-            world.translation.z += delta
-            # Reset tilt for a recessed fixture: Blender's local -Z is down.
-            # Keep the position on its host plane and align both light and trim.
+                z = old_z + float(obj.get(LEGACY_OFFSET, .0254))
+            offset = (old_drop + float(obj.get(POT_SHIFT, 0.)) if old_drop else z - old_z)
+            world.translation.z = z - new_drop
             world = Matrix.Translation(world.translation)
-            obj[POT_SHIFT] = delta
-            ensure_fixture(obj, next(iter(obj.users_collection), None) or _collection(scene))
+            obj[POT_SHIFT] = offset - new_drop
+            ensure_fixture(obj, next(iter(obj.users_collection), None) or _collection(scene), mode)
+            if lumens is None and power is None:
+                lumens = NOMINAL_LUMENS[mode]
+            if mode == POT and beam is None:
+                beam = 'WIDE'
         else:
             world.translation.z -= float(obj.get(POT_SHIFT, 0.))
             if POT_SHIFT in obj:
                 del obj[POT_SHIFT]
             remove_fixture(obj)
+            if power is None and lumens is None:
+                power = POINT_POWER
+        if mode != POT and LIGHT_BEAM in obj:
+            del obj[LIGHT_BEAM]
         obj.matrix_world = world
         obj.data = replacement
         if old.users == 0:
             bpy.data.lights.remove(old)
         obj[LIGHT_KIND] = mode
-        if power is None:
-            power = POT_POWER if pot else POINT_POWER
         if radius is None:
-            radius = POT_RADIUS if pot else POINT_RADIUS
-    elif is_pot(obj):
-        # Rebuild a missing managed mesh without making duplicates.
-        ensure_fixture(obj, next(iter(obj.users_collection), None) or _collection(scene))
-    _apply_values(obj, temperature, power, radius)
+            radius = POT_RADIUS if mode == POT else POINT_RADIUS
+    elif old_kind in (POT, SURFACE):
+        part = ensure_fixture(obj, next(iter(obj.users_collection), None) or _collection(scene), old_kind)
+        _protect_emitter(obj, part)
+    _apply_values(obj, temperature, power, radius, lumens=lumens, beam=beam)
 
 
 def remove(obj):

@@ -26,7 +26,7 @@ from bpy.app.handlers import persistent
 bl_info = {
     "name": "FZM Builder",
     "author": "Andrew Peel",
-    "version": (5, 1, 32),
+    "version": (5, 1, 33),
     "blender": (5, 0, 0),
     "location": "3D Viewport Sidebar",
     "description": "Library for Designing Interior Spaces",
@@ -55,6 +55,7 @@ def load_file_post(scene):
     main_scene.hb_frameless.ensure_default_style()
     door_swing.upgrade_saved_annotations()
     door_units.protect_saved_doors(bpy.data.objects)
+    walls.room_lights.protect_saved_fixtures(bpy.data.objects)
 
 
 class Home_Builder_AddonPreferences(bpy.types.AddonPreferences):
