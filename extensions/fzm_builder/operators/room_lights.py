@@ -22,7 +22,8 @@ LIGHT_BEAM = 'FZM_ROOM_LIGHT_BEAM'
 CEILING_FILL = 'FZM_ROOM_LIGHT_CEILING_FILL'
 POT_MESH_GAP = .002
 POT_REFIT_LIMIT = .065
-FILL_FRACTION = .05
+FILL_FRACTION = .35
+FILL_LAST_RATIO = "FZM_ROOM_LIGHT_CEILING_FILL_RATIO"
 TEMPERATURES = [(str(k), f'{k} K', '') for k in (2700, 3000, 3500, 4000, 5000, 6000)]
 BEAM_ITEMS = [
     ('WIDE', 'Wide', '180° coverage with a soft edge'),
@@ -30,7 +31,7 @@ BEAM_ITEMS = [
     ('NARROW', 'Narrow', 'Focused accent lighting'),
 ]
 _BEAMS = {'WIDE': (180., .72), 'MEDIUM': (75., .63), 'NARROW': (45., .50)}
-NOMINAL_LUMENS = {POT: 800, SURFACE: 1600}
+NOMINAL_LUMENS = {POT: 6000, SURFACE: 1600}
 SURFACE_DROP = .040
 SURFACE_SIZE = .280
 
@@ -346,7 +347,7 @@ def _new_data(kind):
     return data
 
 
-def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, beam='WIDE', fill=False):
+def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, beam='WIDE', fill=False, fill_ratio=FILL_FRACTION):
     data = _new_data(kind)
     obj = bpy.data.objects.new(data.name, data)
     col = _collection(scene)
@@ -364,7 +365,7 @@ def create(scene, at, kind, temperature, power, radius, offset, *, lumens=None, 
         obj.location.z -= offset
     _apply_values(obj, temperature, power, radius, lumens=lumens, beam=beam)
     if kind == POT and fill:
-        _set_ceiling_fill(scene, obj, 'ON')
+        _set_ceiling_fill(scene, obj, 'ON', fill_ratio)
     return obj
 
 
@@ -419,7 +420,18 @@ def _remove_ceiling_fill(obj):
                 bpy.data.lights.remove(data)
 
 
-def _set_ceiling_fill(scene, obj, mode):
+def _existing_fill_ratio(obj):
+    helper = next((child for child in obj.children if child.type == 'LIGHT'
+                   and child.get(CEILING_FILL)), None)
+    if helper is None:
+        return None
+    if obj.data.energy > 1e-8:
+        # The current ratio is authoritative, including any manual calibration.
+        return helper.data.energy / obj.data.energy
+    return float(helper.get(FILL_LAST_RATIO, .05))
+
+
+def _set_ceiling_fill(scene, obj, mode, ratio):
     if mode == 'OFF':
         _remove_ceiling_fill(obj)
         return
@@ -442,7 +454,9 @@ def _set_ceiling_fill(scene, obj, mode):
     if helper.data.users > 1:
         helper.data = helper.data.copy()
     source = obj.data
-    helper.data.energy = source.energy * FILL_FRACTION
+    if ratio is not None:
+        helper.data.energy = source.energy * ratio
+        helper[FILL_LAST_RATIO] = ratio
     helper.data.color = source.color
     if hasattr(source, 'use_temperature'):
         helper.data.use_temperature = source.use_temperature
@@ -468,8 +482,10 @@ def _refit_pot(obj, ceilings):
 
 
 def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=None, beam=None,
-           fill='KEEP', fit=False):
+           fill='KEEP', fit=False, fill_ratio=FILL_FRACTION):
     old_kind = _kind(obj)
+    if fill == 'KEEP':
+        fill_ratio = _existing_fill_ratio(obj) if old_kind == POT else None
     if mode != 'KEEP' and mode != old_kind:
         old = obj.data
         replacement = _new_data(mode)
@@ -518,7 +534,7 @@ def update(scene, obj, mode, temperature, power, radius, ceilings, *, lumens=Non
     if is_pot(obj):
         if fit:
             _refit_pot(obj, ceilings)
-        _set_ceiling_fill(scene, obj, fill)
+        _set_ceiling_fill(scene, obj, fill, fill_ratio)
 
 
 def remove(obj):

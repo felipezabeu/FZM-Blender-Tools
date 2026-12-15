@@ -91,7 +91,7 @@ Para migrar uma instalação anterior feita por ZIP, salve uma cópia do projeto
 - Em **Room Layout → Floor & Ceiling → Add Ceiling**, o Builder cria um teto por ambiente fechado. Para dividir um teto antigo depois de adicionar paredes, selecione-o e clique em **Update Ceiling Outline**. A atualização mantém a altura e o acabamento existentes.
 - Em **Lighting → Add Room Lights**, escolha **4″ Recessed Pot Light**, **Round Flush Mount** ou **Custom Point**. Selecione a linha da luz para mover a luminária inteira. O aro acompanha e não bloqueia o próprio feixe.
 - Desde a **5.1.34**, o feixe **Wide** abre a 180°. Em **Update Room Lights**, selecione **Wide** para aplicá-lo aos spots existentes. **Fit Trim to Ceiling** corrige o encaixe dos spots próximos a um teto do Builder. Desmarque para manter as alturas.
-- **Ceiling Fill** é um preenchimento opcional para a prévia, desligado por padrão. Em **Update Room Lights**, use **On** ou **Off** para comparar sem alterar a potência do spot.
+- **Ceiling Fill** é um preenchimento opcional para a prévia. A partir da 5.1.36, spots novos começam em **6.000 lm** com **35%** de preenchimento. Em **Update Room Lights**, escolha **On** para ajustar a porcentagem, **Off** para tirar o preenchimento ou **Keep Existing** para preservar o nível atual. Os lúmens são uma escala aproximada para o render.
 
 ## Cromado compartilhado
 

@@ -2232,6 +2232,8 @@ def _draw_simple_light_settings(box, operator, *, updating=False):
     if mode in (room_lights.POT, 'KEEP'):
         box.prop(operator, 'beam_preset')
         box.prop(operator, 'ceiling_fill')
+        if (updating and operator.ceiling_fill == 'ON') or (not updating and operator.ceiling_fill):
+            box.prop(operator, 'ceiling_fill_strength')
         if updating:
             box.prop(operator, 'fit_pot_to_ceiling')
 
@@ -2272,10 +2274,15 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
     color_preset: bpy.props.EnumProperty(name='Color Temperature', items=room_lights.TEMPERATURES, default='3000')
     brightness_lumens: bpy.props.IntProperty(
         name='Brightness (lm)', description='Approximate LED light output, as on the package',
-        default=800, min=0, max=10000, step=50,
+        default=room_lights.NOMINAL_LUMENS[room_lights.POT], min=0, max=10000, step=50,
     )
     beam_preset: bpy.props.EnumProperty(name='Beam', items=room_lights.BEAM_ITEMS, default='WIDE')
-    ceiling_fill: bpy.props.BoolProperty(name='Ceiling Fill', description='Add a soft upward preview light under each recessed spot', options={'SKIP_SAVE'})
+    ceiling_fill: bpy.props.BoolProperty(name='Ceiling Fill', default=True, description='Add a soft upward preview light under each recessed spot', options={'SKIP_SAVE'})
+    ceiling_fill_strength: bpy.props.IntProperty(
+        name='Ceiling Fill (%)', description='Upward preview light as a percentage of spot power',
+        default=round(room_lights.FILL_FRACTION * 100), min=0, max=100, subtype='PERCENTAGE',
+        options={'SKIP_SAVE'},
+    )
 
     def invoke(self, context, event):
         self._last_added_type = self.fixture_type
@@ -2378,7 +2385,7 @@ class home_builder_walls_OT_add_room_lights(bpy.types.Operator):
             seen.add(point_key)
             room_lights.create(context.scene, position, kind, temperature, power, radius,
                                self.ceiling_offset, lumens=lumens, beam=self.beam_preset,
-                               fill=self.ceiling_fill)
+                               fill=self.ceiling_fill, fill_ratio=self.ceiling_fill_strength / 100.)
             counter += 1
         self.report({'INFO'}, f"Created {counter} room light(s)")
         return {'FINISHED'}
@@ -2462,7 +2469,7 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
     change_output: bpy.props.BoolProperty(name='Set Brightness', options={'SKIP_SAVE'})
     brightness_lumens: bpy.props.IntProperty(
         name='Brightness (lm)', description='Approximate LED light output, as on the package',
-        default=800, min=0, max=10000, step=50,
+        default=room_lights.NOMINAL_LUMENS[room_lights.POT], min=0, max=10000, step=50,
     )
     beam_preset: bpy.props.EnumProperty(
         name='Spot Beam', items=_LIGHT_BEAM_KEEP + room_lights.BEAM_ITEMS, default='KEEP',
@@ -2474,6 +2481,11 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
         items=[('KEEP', 'Keep Existing', 'Leave the preview fill on or off as it is'),
                ('ON', 'On', 'Add a soft upward preview light for the ceiling'),
                ('OFF', 'Off', 'Remove the upward preview light')],
+    )
+    ceiling_fill_strength: bpy.props.IntProperty(
+        name='Ceiling Fill (%)', description='Upward preview light as a percentage of spot power',
+        default=round(room_lights.FILL_FRACTION * 100), min=0, max=100, subtype='PERCENTAGE',
+        options={'SKIP_SAVE'},
     )
     fit_pot_to_ceiling: bpy.props.BoolProperty(
         name='Fit Trim to Ceiling', default=True, options={'SKIP_SAVE'},
@@ -2528,7 +2540,8 @@ class home_builder_walls_OT_update_room_lights(bpy.types.Operator):
         ceilings = room_lights.sample_ceilings(context) if converting or fit else []
         for obj in lights:
             room_lights.update(context.scene, obj, self.fixture_type, temperature, power, radius, ceilings,
-                               lumens=lumens, beam=beam, fill=self.ceiling_fill, fit=fit)
+                               lumens=lumens, beam=beam, fill=self.ceiling_fill, fit=fit,
+                               fill_ratio=self.ceiling_fill_strength / 100.)
         self.report({'INFO'}, f"Updated {len(lights)} room light(s)")
         return {'FINISHED'}
 

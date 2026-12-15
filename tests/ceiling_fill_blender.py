@@ -46,13 +46,16 @@ def select(*obs):
     ctx.view_layer.objects.active=obs[0] if obs else None
     ctx.view_layer.update()
 select(ceiling)
-bpy.ops.home_builder_walls.add_room_lights(light_spacing=3.0,brightness_lumens=800, color_preset='3000')
+bpy.ops.home_builder_walls.add_room_lights(light_spacing=3.0, color_preset='3000')
 spot,=rl.targets(ctx,'ALL')
 mesh,=rl._managed_parts(spot)
 assert isclose(spot.data.spot_size,pi,abs_tol=.0001)
 assert isclose(spot.location.z,2.4384-rl.POT_DROP,abs_tol=.00001)
 assert isclose(mesh.matrix_world.translation.z,2.4384-rl.POT_MESH_GAP,abs_tol=.00001)
-assert mesh.hide_select and not any(ch.get(rl.CEILING_FILL) for ch in spot.children)
+assert mesh.hide_select
+assert spot[rl.LIGHT_LUMENS] == 6000
+first_fill, = [ch for ch in spot.children if ch.get(rl.CEILING_FILL)]
+assert isclose(first_fill.data.energy, spot.data.energy * .35, rel_tol=.0001)
 assert spot.light_linking.blocker_collection
 spot.location.z=2.4384
 select(spot)
@@ -74,6 +77,15 @@ bpy.ops.home_builder_walls.update_room_lights(scope='SELECTED',color_preset='400
 assert fill.data.temperature==4000.
 assert isclose(fill.data.energy,spot.data.energy*rl.FILL_FRACTION,rel_tol=.0001)
 assert len(rl.targets(ctx,'ALL'))==1
+# Preserve a manually tuned fill ratio when only brightness changes.
+fill.data.energy=spot.data.energy*.15
+bpy.ops.home_builder_walls.update_room_lights(scope='SELECTED',brightness_lumens=1800)
+assert isclose(fill.data.energy,spot.data.energy*.15,rel_tol=.0001)
+# Render at 5% to retain the original soft-fill benchmark.
+bpy.ops.home_builder_walls.update_room_lights(scope='SELECTED',brightness_lumens=1200,
+                                               ceiling_fill='ON',ceiling_fill_strength=5)
+assert isclose(fill.data.energy,spot.data.energy*.05,rel_tol=.0001)
+
 
 camera_data=bpy.data.cameras.new('Room test')
 camera=bpy.data.objects.new('Room test',camera_data)
@@ -129,4 +141,4 @@ assert bpy.ops.home_builder_walls.update_room_lights(scope='SELECTED',fixture_ty
 assert len(spot.children)==2
 assert bpy.ops.home_builder_walls.delete_room_lights(scope='SELECTED')=={'FINISHED'}
 assert not any(ch.get(rl.CEILING_FILL) or rl.is_light(ch) for ch in scene.objects)
-print('ROOM LIGHTS 5.1.34 PASSED')
+print('ROOM LIGHTS DEFAULTS, TUNING AND RENDER PASSED')
