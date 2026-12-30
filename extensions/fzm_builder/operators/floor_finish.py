@@ -12,7 +12,7 @@ from .floor_wood import (
     BOARD_ANGLE, BOARD_DIMENSIONS, BOARD_HERRINGBONE, BOARD_LENGTH, BOARD_WIDTH, attach_board_shader,
 )
 from .tile_shader import base_material
-from .tile_catalog import FINISH_MODES, PORCELAIN_PREFIX, PRODUCT_OPTIONS, PRODUCT_SIZE, PRODUCT_TILES, TILE_FINISHES, attach_tile_finish, finish_entry, product_label
+from .tile_catalog import FINISH_MODES, PORCELAIN_PREFIX, PRODUCT_OPTIONS, PRODUCT_SIZE, PRODUCT_SHAPE, PRODUCT_ATLAS, PRODUCT_TILES, TILE_FINISHES, attach_tile_finish, finish_entry, product_label
 
 
 DEFAULTS = (
@@ -142,6 +142,18 @@ def create_material(data):
             material["fzm_image_source_name"] = path.name
             if data.get("product_tile"):
                 material[PRODUCT_SIZE] = (width, height)
+                material[PRODUCT_SHAPE] = data.get("shape", "RECTANGLE")
+                if data.get("atlas"):
+                    cols, rows = data["atlas"]
+                    material[PRODUCT_ATLAS] = (cols, rows)
+                    fract = nodes.new("ShaderNodeVectorMath")
+                    fract.operation = "FRACTION"
+                    cell = nodes.new("ShaderNodeVectorMath")
+                    cell.operation = "MULTIPLY"
+                    cell.inputs[1].default_value = (1/cols, 1/rows, 1)
+                    links.new(scale.outputs[0], fract.inputs[0])
+                    links.new(fract.outputs[0], cell.inputs[0])
+                    links.new(cell.outputs[0], texture.inputs["Vector"])
                 pbr.inputs["Roughness"].default_value = .23 if data.get("polished") else .48
         elif data.get("texture"):
             attach_tile_finish(material, pbr, data)

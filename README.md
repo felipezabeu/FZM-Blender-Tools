@@ -128,3 +128,6 @@ Desde a 5.1.42, **Doors & Windows → Window Prompts** permite escolher Picture,
 ### Tiles do catálogo FZM
 
 Desde a 5.1.43, **Wall Tiles → Tile Finish** e **Floor Finish → Catalog** oferecem cinco porcelanatos Besso e os seis desenhos Artisan da Tile Shoppes, em três cores cada. Os presets de produto usam o tamanho do fornecedor e uma foto de face por peça; os Artisan são 8 × 8 nominais e 7,87 × 7,87 pol. reais. A paginação e o rejunte continuam ajustáveis. Os genéricos e a foto própria continuam com medidas editáveis. As imagens são prévias do acabamento e são incluídas no arquivo Blender ao aplicar. As fontes e SKUs estão no catálogo de presets do add-on.
+
+
+**Prévia 5.1.44 — Tile Shoppe:** Antonella White Onyx Honed 12 × 24″ (SKU 1224-68401) e La Marca Statuario Nuovo Honed Hex 2″ (SKU SPMS-68457). Em Floor Finish → Presets escolha o produto; o mosaico ativa a paginação hexagonal e distribui oito faces extraídas da foto oficial, com rejunte independente. Em Wall Tiles / Custom Niche Back → Accent Finish é possível selecionar o mesmo mosaico sem mudar a paginação das paredes. Para a geometria paramétrica externa Shower Area, use a cópia de revisão do asset, que contém o mesmo preset de piso e permite Fundo do nicho → Igual ao piso do box. Os materiais representam visualmente a imagem do fornecedor, não a variação completa de lote ou adequação técnica.

@@ -8,7 +8,7 @@ from mathutils import Vector
 
 from .. import hb_types
 from .floor_finish import create_material
-from .tile_catalog import CUSTOM_OPTIONS, FINISH_MODES, FINISH_OPTIONS, PRODUCT_OPTIONS, finish_entry, product_label, product_size
+from .tile_catalog import CUSTOM_OPTIONS, FINISH_MODES, FINISH_OPTIONS, PRODUCT_OPTIONS, finish_entry, product_label, product_size, product_shape
 from .wall_tile_shell import build_shell
 from .tile_shader import PATTERNS, MOSAIC_SIZE, SHAPES, TileSpec, base_material, dispose_if_unused, reset_mosaic_size, tile_material, validate
 
@@ -410,7 +410,7 @@ def create_or_update(context, objects, heights, bottom, spec, color, filepath, e
     from dataclasses import replace
     fixed_size = product_size(finish)
     if fixed_size:
-        spec = replace(spec, width=fixed_size[0], height=fixed_size[1], shape='RECTANGLE')
+        spec = replace(spec, width=fixed_size[0], height=fixed_size[1], shape=product_shape(finish))
     active_photo = filepath if finish == 'CUSTOM' else ''
     validate(spec)
     selected = set(objects)
@@ -586,7 +586,8 @@ class FZM_OT_shower_area(bpy.types.Operator):
         finish=self.chosen_finish()
         col.prop(self,'product_preset' if self.finish_mode == 'PRESET' else 'custom_finish')
         if product_size(finish):
-            col.prop(self,'pattern')
+            if product_shape(finish) == 'RECTANGLE':
+                col.prop(self,'pattern')
             col.label(text=product_label(finish), icon='LOCKED')
         else:
             self._draw_generic_dimensions(col)

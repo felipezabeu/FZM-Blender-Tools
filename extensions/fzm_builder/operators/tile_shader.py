@@ -6,7 +6,7 @@ import bpy
 
 from ..tile_core import tile_pitch
 from .floor_wood import hide_board_pattern
-from .tile_catalog import PRODUCT_SIZE, PORCELAIN_TAG, apply_directional_porcelain
+from .tile_catalog import PRODUCT_SIZE, PRODUCT_SHAPE, PRODUCT_ATLAS, PORCELAIN_TAG, apply_directional_porcelain
 
 
 PATTERNS = (('STACK', "Stack", "Straight aligned joints"),
@@ -189,12 +189,47 @@ def base_material(material):
     return material
 
 
+def _atlas_uv(nodes, links, layout, cols, rows):
+    """Shuffle photographed faces per actual piece; keep grout in the metric shader."""
+    seed = nodes.new('ShaderNodeCombineXYZ')
+    links.new(layout.outputs['Tile Column'], seed.inputs['X'])
+    links.new(layout.outputs['Tile Row'], seed.inputs['Y'])
+    noise = nodes.new('ShaderNodeTexWhiteNoise')
+    noise.noise_dimensions = '3D'
+    links.new(seed.outputs[0], noise.inputs['Vector'])
+
+    def run(op, a, b=None):
+        node = nodes.new('ShaderNodeMath')
+        node.operation = op
+        for value, socket in zip((a, b), node.inputs[:2]):
+            if value is None:
+                break
+            if isinstance(value, bpy.types.NodeSocket):
+                links.new(value, socket)
+            else:
+                socket.default_value = value
+        return node.outputs[0]
+
+    count = cols*rows
+    index = run('MINIMUM', run('FLOOR', run('MULTIPLY', noise.outputs['Value'], count)), count-1)
+    x = run('FLOORED_MODULO', index, cols)
+    y = run('FLOOR', run('DIVIDE', index, cols))
+    uv = nodes.new('ShaderNodeSeparateXYZ')
+    links.new(layout.outputs['Tile UV'], uv.inputs[0])
+    out = nodes.new('ShaderNodeCombineXYZ')
+    for a, cell, dim in (('X', x, cols), ('Y', y, rows)):
+        local = run('ADD', .004, run('MULTIPLY', uv.outputs[a], .992))
+        links.new(run('DIVIDE', run('ADD', cell, local), dim), out.inputs[a])
+    return out.outputs[0]
+
+
 def tile_material(source, settings, *, one_image_per_tile=False):
     """Maintain original finish shader/scale; only blend grout on the surface."""
     source = base_material(source)
     product_size = source.get(PRODUCT_SIZE) if source is not None else None
     if product_size:
-        settings = replace(settings, width=product_size[0], height=product_size[1], shape='RECTANGLE')
+        settings = replace(settings, width=product_size[0], height=product_size[1],
+                           shape=source.get(PRODUCT_SHAPE, 'RECTANGLE'))
         one_image_per_tile = True
     pitch_u, pitch_v, cycle = validate(settings)
     mat = source.copy() if source is not None else bpy.data.materials.new('FZM Neutral Tile')
@@ -253,8 +288,10 @@ def tile_material(source, settings, *, one_image_per_tile=False):
         if source is not None and source.get(PORCELAIN_TAG):
             apply_directional_porcelain(mat, layout)
         elif one_image_per_tile:
+            atlas = source.get(PRODUCT_ATLAS) if source is not None else None
+            coord = _atlas_uv(nodes, links, layout, *atlas) if atlas else layout.outputs['Tile UV']
             for image in (node for node in nodes if node.type == 'TEX_IMAGE'):
-                links.new(layout.outputs['Tile UV'], image.inputs['Vector'])
+                links.new(coord, image.inputs['Vector'])
                 image.extension = 'EXTEND'
         return mat
     except Exception:

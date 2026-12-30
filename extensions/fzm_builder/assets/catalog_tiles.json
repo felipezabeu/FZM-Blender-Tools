@@ -251,5 +251,32 @@
     "sku": "0808-60332",
     "source": "https://tileshoppes.com/collections/tile/products/8x8-format-diamond-light-blue-porcelain-matte-tile",
     "finish": "MATTE"
+  },
+  "TILESHOPPE_ANTONELLA_WHITE_ONYX": {
+    "name": "Antonella White Onyx Honed (12 × 24 in)",
+    "image": "tileshoppe_antonella_white_onyx.jpg",
+    "size_in": [
+      24,
+      12
+    ],
+    "sku": "1224-68401",
+    "source": "https://tileshoppes.com/products/12x24-antonella-white-onyx-porcelain-honed-tile",
+    "finish": "HONED"
+  },
+  "TILESHOPPE_LA_MARCA_STATUARIO_HEX": {
+    "name": "La Marca Statuario Nuovo Honed Hex (2 in)",
+    "image": "tileshoppe_la_marca_statuario_hex_atlas.jpg",
+    "size_in": [
+      2,
+      2
+    ],
+    "shape": "HEX",
+    "atlas": [
+      4,
+      2
+    ],
+    "sku": "SPMS-68457",
+    "source": "https://tileshoppes.com/products/2-hexagon-antonella-modern-statuario-porcelain-honed-mosaic",
+    "finish": "HONED"
   }
 }

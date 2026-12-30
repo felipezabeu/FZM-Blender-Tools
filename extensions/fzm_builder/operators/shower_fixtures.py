@@ -6,6 +6,7 @@ import bpy
 from mathutils import Vector
 
 from . import shower_area as sh
+from .tile_catalog import PRODUCT_OPTIONS, product_label
 from .tile_shader import TileSpec, base_material, dispose_if_unused, tile_material
 from .wall_boolean import wall_difference
 
@@ -37,6 +38,7 @@ class FixtureSpec:
     full_width: bool = False
     niche_style: str = 'TILE'
     orientation: str = 'VERTICAL'
+    accent_preset: str = 'CUSTOM'
 
 
 # Published outer-product dimensions only, not measured rough-opening data.
@@ -364,7 +366,8 @@ def _visual(context, host, spec, shape, root, *, tile_spec=None):
     if spec.override:
         previous = next((m for o in root.children if o.get(VISUAL) for m in list(o.data.materials)[1:]
                          if m and not m.get('fzm_shower_prefab_material')), None)
-        override_base = sh._base_finish(accent_name, spec.color, spec.filepath, base_material(previous))
+        override_base = sh._base_finish(accent_name, spec.color, spec.filepath, base_material(previous),
+                                         finish=spec.accent_preset)
     try:
         if override_base:
             override = tile_material(override_base, tile_spec or TileSpec(**dict(host.area[sh.OPTIONS]['tile'])),
@@ -640,6 +643,8 @@ class FZM_OT_shower_fixture(bpy.types.Operator):
     color: bpy.props.FloatVectorProperty(name='Accent Color', size=4, subtype='COLOR',
         default=(.40,.43,.45,1.), min=0., max=1.)
     filepath: bpy.props.StringProperty(name='Accent Tile-Face Photo (optional)', subtype='FILE_PATH')
+    accent_preset: bpy.props.EnumProperty(name='Accent Finish', items=(
+        ('CUSTOM', 'Custom Color or Photo', 'Use a color or local image'), *PRODUCT_OPTIONS), default='CUSTOM')
     remove: bpy.props.BoolProperty(name='Remove This Fixture')
 
     @classmethod
@@ -658,14 +663,15 @@ class FZM_OT_shower_fixture(bpy.types.Operator):
                 if target[FIXTURE] != self.kind:
                     raise ValueError("Use the matching Niche or Bench button for this fixture.")
                 stored = target[FIXTURE_OPTIONS]
-                for key, default in (('niche_style', 'TILE'), ('orientation', 'VERTICAL')):
+                for key, default in (('niche_style', 'TILE'), ('orientation', 'VERTICAL'), ('accent_preset', 'CUSTOM')):
                     setattr(self,key,stored.get(key,default))
                 # Load the saved editable estimated cutout after model and orientation.
                 for key, value in stored.items():
-                    if key not in ('kind','niche_style','orientation'):
+                    if key not in ('kind','niche_style','orientation','accent_preset'):
                         setattr(self, key, value)
             elif self.kind == 'NICHE':
                 self.niche_style, self.orientation, self.override, self.filepath = 'TILE','VERTICAL',False,''
+                self.accent_preset = 'CUSTOM'
                 self.width = min(.55, host.lining_right-host.lining_left-.05)
                 self.offset = (host.lining_left+host.lining_right-self.width)*.5
                 self.height = min(.31, host.lining_top-host.lining_bottom-.07)
@@ -673,6 +679,7 @@ class FZM_OT_shower_fixture(bpy.types.Operator):
                 self.depth = min(.09, host.thickness-.018)
             else:
                 self.override,self.filepath,self.full_width,self.anchor = False,'',False,'WALL'
+                self.accent_preset = 'CUSTOM'
                 self.width = min(.72, host.lining_right-host.lining_left)
                 self.offset = (host.lining_left+host.lining_right-self.width)*.5
                 self.height, self.depth, self.bottom = .4572,.40,0.
@@ -728,8 +735,12 @@ class FZM_OT_shower_fixture(bpy.types.Operator):
             layout.prop(self,key,text=f"Estimated Cutout {key.title()}" if is_prefab else key.title())
         layout.prop(self,'override',text='Custom Niche Back' if self.kind == 'NICHE' else 'Custom Bench Seat')
         if self.override:
-            layout.prop(self,'color')
-            layout.prop(self,'filepath')
+            layout.prop(self,'accent_preset')
+            if self.accent_preset == 'CUSTOM':
+                layout.prop(self,'color')
+                layout.prop(self,'filepath')
+            else:
+                layout.label(text=product_label(self.accent_preset), icon='LOCKED')
         layout.label(text='Visualization only; not a construction detail.',icon='INFO')
 
     def execute(self,context):
@@ -754,7 +765,8 @@ class FZM_OT_shower_fixture(bpy.types.Operator):
                     values[key] = value
             item = create_or_update(context,active,FixtureSpec(self.kind,self.offset,**values,
                 anchor=self.anchor,override=self.override,color=tuple(self.color),filepath=self.filepath,
-                full_width=self.full_width,niche_style=self.niche_style,orientation=self.orientation))
+                full_width=self.full_width,niche_style=self.niche_style,orientation=self.orientation,
+                accent_preset=self.accent_preset))
             for obj in context.selected_objects:
                 obj.select_set(False)
             item.select_set(True)

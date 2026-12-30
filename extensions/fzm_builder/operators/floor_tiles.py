@@ -1,7 +1,7 @@
 """Tile layout controls for a Floor region, independent of its base finish."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
-from .tile_catalog import PRODUCT_SIZE
+from .tile_catalog import PRODUCT_SIZE, PRODUCT_SHAPE
 
 import bpy
 
@@ -54,8 +54,16 @@ def apply_floor_base_finish(obj, finish):
     """Replace only finish, rebuilding its tile shader if this region has one."""
     indexes = floor_surface_indices(obj)
     settings = get_spec(obj)
+    size = finish.get(PRODUCT_SIZE) if finish is not None else None
+    shape = finish.get(PRODUCT_SHAPE, "RECTANGLE") if size else "RECTANGLE"
+    if size and shape != "RECTANGLE" and settings is None:
+        settings = TileSpec(color=(.75, .75, .75, 1.))
+    if settings and size:
+        settings = replace(settings, width=size[0], height=size[1], shape=shape)
     material = tile_material(finish, settings) if settings else finish
     assign_slots(obj, {index: material for index in indexes})
+    if settings and size:
+        obj[LAYOUT] = asdict(settings)
 
 
 def apply_layout(floor, spec):

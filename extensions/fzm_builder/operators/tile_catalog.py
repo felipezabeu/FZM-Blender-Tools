@@ -22,6 +22,8 @@ TILE_FINISHES = {
 CATALOG_ASSETS = Path(__file__).resolve().parents[1] / 'assets'
 PRODUCT_TILES = json.loads((CATALOG_ASSETS / 'catalog_tiles.json').read_text(encoding='utf-8'))
 PRODUCT_SIZE = 'fzm_product_tile_size_m'
+PRODUCT_SHAPE = 'fzm_product_tile_shape'
+PRODUCT_ATLAS = 'fzm_product_tile_atlas'
 
 
 def product_size(key):
@@ -29,7 +31,13 @@ def product_size(key):
     return tuple(n * .0254 for n in row['size_in']) if row else None
 
 
+def product_shape(key):
+    return PRODUCT_TILES.get(key, {}).get('shape', 'RECTANGLE')
+
+
 def product_label(key):
+    if product_shape(key) == 'HEX':
+        return f"{PRODUCT_TILES[key]['size_in'][0]:g} in across flats · hex mosaic"
     return ' × '.join(f'{n:g}' for n in PRODUCT_TILES[key]['size_in']) + ' in · fixed product size'
 
 
@@ -48,7 +56,8 @@ def finish_entry(key):
         row = PRODUCT_TILES[key]
         w, h = product_size(key)
         return {'id': key, 'name': row['name'], 'image': str(CATALOG_ASSETS / 'catalog_tile_faces' / row['image']),
-                'width': w, 'height': h, 'product_tile': True, 'polished': row['finish'] == 'POLISHED'}
+                'width': w, 'height': h, 'product_tile': True, 'polished': row['finish'] == 'POLISHED',
+                'shape': product_shape(key), 'atlas': row.get('atlas')}
     name, color, accent, texture = TILE_FINISHES[key]
     return {'id': key, 'name': name, 'color': color, 'accent': accent, 'texture': texture}
 
